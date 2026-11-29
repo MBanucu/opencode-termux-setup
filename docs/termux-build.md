@@ -243,16 +243,60 @@ build.
 
 `tools/termux-build.sh` is the documented smoke build and the gate a contributor
 runs before pushing. CI also has a `Termux smoke build` job in
-`.github/workflows/android.yml`, but it is opt-in until a runner is registered:
+`.github/workflows/android.yml`:
 
 - it runs on `[self-hosted, termux]`;
 - it is enabled by setting the repository variable
-  `TERMUX_RUNNER_ENABLED=true`;
-- without a runner the job is skipped, so it cannot claim a Termux build passed.
+  `TERMUX_RUNNER_ENABLED=true` (set);
+- without a runner the job stays queued, never green, so a missing host cannot
+  claim a Termux build passed.
+
+A runner is registered and online as of 2026-11-29. It is the XPLORE 2 phone
+(aarch64, Android 15), the same device the project targets, labelled
+`self-hosted`, `termux` and `android-arm64`; the last label is what
+`e2e-arm64.yml` waits for.
+
+### Why the runner runs under proot
+
+Termux is bionic-only, so the official `actions/runner`
+(`actions-runner-linux-arm64`, 2.338.2) needs two adjustments before its .NET
+host starts:
+
+- **ELF interpreter.** The runner binaries are glibc ELF. `patchelf
+  --set-interpreter $PREFIX/glibc/lib/ld-linux-aarch64.so.1 --set-rpath
+  '$ORIGIN:$ORIGIN/..:$PREFIX/glibc/lib'` is applied to
+  `bin/Runner.Listener`, `bin/Runner.PluginHost`, `bin/Runner.Worker` and
+  `externals/node20/bin/node`.
+- **A readable root.** `Runner.Sdk/Util/IOUtil.ValidateExecutePermission`
+  enumerates the runner directory and every ancestor for execute permission.
+  `/data/data` is `drwxrwx--x system system`, which no app UID may enumerate, so
+  a *native* Termux runner fails at startup with "Permission to read the
+  directory contents is required". Only the iteration count is configurable
+  (`AGENT_TEST_VALIDATE_EXECUTE_PERMISSIONS_FAILSAFE`), not the check. The
+  runner therefore starts through `start-proot.sh`, which binds `/system`,
+  `/apex`, `/vendor`, `/product`, `/proc`, `/dev`, `/sys`, `/storage` and the
+  Termux tree into `$HOME/ghroot` and execs the listener there.
+
+`start-proot.sh` also takes `termux-wake-lock`, because Android otherwise
+freezes the process group between jobs.
+
+### Surviving reboots
+
+The runner is a `termux-services` unit, not a hand-started process:
+
+- `$PREFIX/var/service/gha-runner/run` execs `start-proot.sh` and appends to
+  `actions-runner/runner.log`;
+- `.termux/boot/gha-runner` (Termux:Boot) waits 30 s for the network, starts
+  `service-daemon`, runs `sv-enable gha-runner` and `sv up gha-runner`.
+
+Check it with `gh api repos/MBanucu/opencode-termux-setup/actions/runners` or,
+inside Termux, `sv status gha-runner`. A runner that is offline leaves the job
+queued rather than failed, so check the runner before blaming the build.
 
 The Ubuntu job cannot exercise the bionic aapt2 or the on-phone daemon, so it
-does not replace this gate. Registering a Termux runner and making the job
-required is the remaining work.
+does not replace this gate. Making `Termux smoke build` a required check is
+still open (see the branch-protection issue); the job itself is no longer
+opt-in.
 
 ## What this does not do
 
