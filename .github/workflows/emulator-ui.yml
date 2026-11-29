@@ -64,10 +64,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The script only needs the timing console script, but adb-harness comes
+      # from the same pin and is the offline path this repository documents:
+      # fill test/.deps once, then install with --no-index.
+      - name: Install the e2e requirements
+        run: |
+          set -euo pipefail
+          python3 -m venv test/.venv
+          test/.venv/bin/pip download --quiet --disable-pip-version-check \
+            -r test/requirements.txt -d test/.deps
+          test/.venv/bin/pip install --quiet --disable-pip-version-check \
+            --no-index --find-links test/.deps -r test/requirements.txt
+
       # Fail before the emulator boots if the selection no longer matches the
       # classes, or if --ui-only would admit an install-dependent test.
       - name: Check the e2e group split
         run: bash test/e2e-groups-test.sh
+
+      # No vendored timing copy, an exact pin, and a console script that matches
+      # it. This job installed the requirements, so the version check runs too.
+      - name: Check the timings pin
+        run: bash test/timings-pin-test.sh
 
       # KVM has to be readable by the runner user, not only root. Without this
       # the emulator falls back to software and eventually times out.

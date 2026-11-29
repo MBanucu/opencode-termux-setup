@@ -73,12 +73,23 @@ test/.venv/bin/pip install -r test/requirements.txt
 bash test/local-build.sh          # build, then the app and sample suites
 ```
 
-`test/requirements.txt` pins `adb-harness[mdns]`, which supplies the `adb-connect` and `adb-watch` commands: discovery and reconnection are its job, and `test/android-e2e.sh` calls `test/.venv/bin/adb-connect` (or a console script on `PATH`) before the suite. The harness documents exit `0` connected, `1` no service, `2` usage and `3` missing prerequisite; version 0.2.3 still reports a missing `python-zeroconf` as `1`, so the e2e script checks `adb` and `zeroconf` itself and exits `3` with an install hint before discovery runs. To keep a later run offline, reuse the venv or cache the wheels:
+`test/requirements.txt` pins `adb-harness[mdns]`, which supplies the `adb-connect` and `adb-watch` commands: discovery and reconnection are its job, and `test/android-e2e.sh` calls `test/.venv/bin/adb-connect` (or a console script on `PATH`) before the suite. The harness documents exit `0` connected, `1` no service, `2` usage and `3` missing prerequisite; version 0.2.3 still reports a missing `python-zeroconf` as `1`, so the e2e script checks `adb` and `zeroconf` itself and exits `3` with an install hint before discovery runs.
+
+The same pin installs `test-timings`, the published tool behind the ETA, history and steps output (it also carries a `check` regression gate, not wired into this suite yet). `test/android-e2e.sh` runs `test/.venv/bin/test-timings` (or a console script on `PATH`) with `--db test/.timings.db`; there is no copy under `test/`, and `test/timings-pin-test.sh` fails if one comes back or the pin moves. Without it the suite still runs, just without the timing history and estimate. Its commands can be run by hand:
+
+```bash
+test/.venv/bin/test-timings history --db test/.timings.db
+test/.venv/bin/test-timings eta --class <class> --run <id> --log <log> --db test/.timings.db
+```
+
+To keep a later run offline, reuse the venv or cache both wheels:
 
 ```bash
 test/.venv/bin/pip download -r test/requirements.txt -d test/.deps
 test/.venv/bin/pip install --no-index --find-links test/.deps -r test/requirements.txt
 ```
+
+`test/timings-pin-test.sh` checks the pin without a network or a device, so it runs in CI's fast `metadata` job.
 
 `test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. It then builds the sample APKs and runs their checks from the same command, so every suite has one entry; `--skip-samples` leaves them out and `--samples` runs only them. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
 

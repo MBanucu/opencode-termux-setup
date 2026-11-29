@@ -10,8 +10,8 @@ builds and runs everything, `--only <class>[#method]` runs one test class,
 `--samples` builds the xterm-a11y sample only,
 `test/android-e2e.sh --no-record --only <class>` skips the recording, and
 `test/android-e2e.sh --ui-only` runs only the ui/pty groups. The e2e
-scripts expect the tools in `test/requirements.txt` (currently `adb-harness[mdns]`)
-in `test/.venv` or on `PATH`:
+scripts expect the tools in `test/requirements.txt` (currently
+`adb-harness[mdns]` and `test-timings`) in `test/.venv` or on `PATH`:
 
 ```bash
 python3 -m venv test/.venv
@@ -19,7 +19,9 @@ test/.venv/bin/pip install -r test/requirements.txt
 ```
 
 Do not copy `adb-connect` or `adb-watch` back into `test/`: that is what this
-repository removed in favour of the package.
+repository removed in favour of the package. The same applies to `test-timings`:
+run the pinned console script, never a `test/timings.py` copy.
+`test/timings-pin-test.sh` fails if either comes back or the pin drifts.
 
 ## Every test belongs to a group in `test/e2e-groups.sh`
 

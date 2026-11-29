@@ -46,6 +46,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # adb-harness (discovery) and test-timings (ETA, history, steps) are one
+      # pin. Cache the wheels first, then install with --no-index, which is the
+      # same offline path the README documents for a phone run.
+      - name: Install the e2e requirements
+        run: |
+          set -euo pipefail
+          python3 -m venv test/.venv
+          test/.venv/bin/pip download --quiet --disable-pip-version-check \
+            -r test/requirements.txt -d test/.deps
+          test/.venv/bin/pip install --quiet --disable-pip-version-check \
+            --no-index --find-links test/.deps -r test/requirements.txt
+
       # A wrong-architecture runner is not a reason to report success.
       - name: Preflight (aarch64 Android device)
         run: |
