@@ -25,18 +25,11 @@ on:
       - 'tools/**'
       - 'LICENSE'
       - '.github/workflows/android.yml'
+  # No `paths:` on pull_request: `F-Droid metadata` is the required check for
+  # branch protection, and a workflow skipped by a path filter reports no check
+  # at all, so a docs-only PR would wait forever. The job costs seconds; the push
+  # trigger keeps its filter so main only rebuilds when code or metadata moved.
   pull_request:
-    paths:
-      - 'android/**'
-      - 'fdroiddata/**'
-      - 'docs/reproducible-builds.md'
-      - 'docs/termux-build.md'
-      - 'samples/**'
-      - 'test/**'
-      - 'third_party/**'
-      - 'tools/**'
-      - 'LICENSE'
-      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
