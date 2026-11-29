@@ -84,6 +84,11 @@ jobs:
       - name: e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # Timings are the published `test-timings`, pinned in test/requirements.txt;
+      # this fails if a copy under test/ or a moved pin comes back.
+      - name: timings pin
+        run: bash test/timings-pin-test.sh
+
   # The sample app is not a Gradle module and has no Gradle task, so the build
   # job cannot cover it. It is the only caller of the vendored Gradle-free tool
   # (third_party/termux-apkbuild), which makes this the job that proves the pin

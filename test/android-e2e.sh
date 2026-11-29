@@ -27,9 +27,9 @@
 #   python3 -m venv test/.venv
 #   test/.venv/bin/pip install -r test/requirements.txt
 #
-# Termux must be installed with allow-external-apps=true. python3 is otherwise
-# optional: it only adds the timing history in test/.timings.db and the estimate
-# printed while the tests run.
+# Termux must be installed with allow-external-apps=true. `test-timings` is
+# optional too: from test/requirements.txt, it only adds the history in
+# test/.timings.db and the estimate. Without it the tests still pass.
 #
 # Set E2E_LOG_DIR to keep each phase's instrumentation output in that directory
 # (CI uploads it). The recording goes to test/recordings/<run>.mp4.
@@ -102,7 +102,7 @@ apk=${positionals[0]:-$root/android/app/build/outputs/apk/debug/app-debug.apk}
 test_apk=${positionals[1]:-$root/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk}
 pkg=io.github.mbanucu.opencodesetup
 runner=$pkg.test/androidx.test.runner.AndroidJUnitRunner
-timings=$root/test/timings.py
+timings=""
 timings_db=$root/test/.timings.db
 
 # --- selection ---------------------------------------------------------------
@@ -195,11 +195,8 @@ for f in "$apk" "$test_apk"; do
     [ -f "$f" ] || { echo "missing $f (build it first)" >&2; exit 1; }
 done
 
-# Timings are a convenience: without python3 the tests run and pass as before.
+# Timings are a convenience: the tests run and pass as before without them.
 timing=false
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import sqlite3' >/dev/null 2>&1; then
-    timing=true
-fi
 
 # --- adb connection -----------------------------------------------------------
 # Discovery and reconnection belong to adb-harness, installed from
@@ -214,6 +211,13 @@ harness_bin() {
         return 1
     fi
 }
+
+# The timing history is the published `test-timings`, pinned in
+# test/requirements.txt. There is deliberately no copy under test/.
+timings=$(harness_bin test-timings || true)
+if [ -n "$timings" ]; then
+    timing=true
+fi
 
 if ! command -v adb >/dev/null 2>&1; then
     echo "adb is missing: install Android platform-tools (pkg install android-tools)" >&2
@@ -372,13 +376,13 @@ if $timing; then
 fi
 
 estimate() {
-    python3 "$timings" eta --class "$1" --run "$run_id" --log "$timing_log" \
+    "$timings" eta --class "$1" --run "$run_id" --log "$timing_log" \
         --db "$timings_db" 2>/dev/null || true
 }
 
 predict() {
     # A run id that never executes, so every test counts as still to come.
-    python3 "$timings" eta --class "$1" --run "plan-$run_id" --db "$timings_db" \
+    "$timings" eta --class "$1" --run "plan-$run_id" --db "$timings_db" \
         2>/dev/null || true
 }
 
@@ -420,7 +424,7 @@ run_phase() {
     # next to them instead of only a span.
     echo "  $label in $(( $(date +%s) - started ))s"
     if $timing; then
-        python3 "$timings" record --log "$timing_log" --run "$run_id" --db "$timings_db" \
+        "$timings" record --log "$timing_log" --run "$run_id" --db "$timings_db" \
             || true
     fi
 }
@@ -520,7 +524,7 @@ PY
 
 start_recording
 
-$timing || echo "(python3 not found: no timing history this run)"
+$timing || echo "(test-timings not installed: no timing history this run)"
 
 # The phases are the same code path for a full run, --ui-only and --only. What
 # differs is only which classes the plan above put in them.
@@ -583,10 +587,10 @@ fi
 if $timing; then
     echo
     echo "== timings (test/.timings.db) =="
-    python3 "$timings" history --db "$timings_db" || true
+    "$timings" history --db "$timings_db" || true
     echo
     echo "== where the time went (test/.timings.db) =="
-    python3 "$timings" steps --db "$timings_db" --run "$run_id" || true
+    "$timings" steps --db "$timings_db" --run "$run_id" || true
 fi
 
 if [ -n "$recording_saved" ]; then
