@@ -81,6 +81,12 @@ jobs:
       - name: Check the e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # The action runs each newline-separated line of `script` in its own
+      # `/bin/sh -c`, so an inline block loses shell state. This guard reads
+      # the workflow and fails without a device if the block moves back in.
+      - name: Check the emulator script is one line
+        run: python3 test/emulator-script-test.py
+
       # No vendored timing copy, an exact pin, and a console script that matches
       # it. This job installed the requirements, so the version check runs too.
       - name: Check the timings pin
