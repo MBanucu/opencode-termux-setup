@@ -216,11 +216,13 @@ public abstract class SetupFlowTestBase {
      * nobody, and the recording showed it as motion with no effect.
      */
     private boolean actionsVisible() {
-        // Two lookups, no idle wait: the page has already said it is laid out,
-        // and waiting for the accessibility stream to settle on top of that cost
-        // two seconds a test.
-        return device.hasObject(By.text("Install opencode"))
-                && device.hasObject(By.text("Check setup"));
+        // The page announces "ready" from a posted runnable, which can run
+        // before the first frame has been published to accessibility. A bounded
+        // wait for the actions is the same assertion with that frame allowed
+        // for: a page that never publishes them still fails, after SHORT, and
+        // the caller's diagnosis names the window that had the focus instead.
+        return device.wait(Until.hasObject(By.text("Install opencode")), SHORT)
+                && device.wait(Until.hasObject(By.text("Check setup")), SHORT);
     }
 
     /** Fails at the moment output should have started, quoting what happened. */
@@ -233,17 +235,50 @@ public abstract class SetupFlowTestBase {
     /**
      * What the screen and the app's own event log say right now. A failure
      * should not need a re-run to be understood.
+     *
+     * <p>The hierarchy is the one UI Automator itself sees, dumped in-process.
+     * The shell's {@code uiautomator dump} cannot be used here: the
+     * instrumentation already owns the one UiAutomation, so a second one fails
+     * to register and the file comes back empty. That empty dump used to be
+     * quoted as "the app has no nodes" even when the app was drawing normally
+     * and a system dialog owned the focus; the window and resumed-activity
+     * lines are what tell those two apart.
      */
     private String diagnosis() throws Exception {
-        device.executeShellCommand("uiautomator dump /sdcard/diag.xml >/dev/null 2>&1");
-        String xml = device.executeShellCommand("cat /sdcard/diag.xml 2>/dev/null");
+        File hierarchy = new File(InstrumentationRegistry.getInstrumentation()
+                .getTargetContext().getExternalFilesDir(null), "diag-hierarchy.xml");
         StringBuilder visible = new StringBuilder();
-        Matcher text = Pattern.compile("text=\"([^\"]+)\"").matcher(xml);
-        while (text.find() && visible.length() < 300) {
-            visible.append(visible.length() == 0 ? "" : " | ").append(text.group(1));
+        try {
+            device.dumpWindowHierarchy(hierarchy);
+            String xml = read(hierarchy);
+            Matcher text = Pattern.compile("text=\"([^\"]+)\"").matcher(xml == null ? "" : xml);
+            while (text.find() && visible.length() < 300) {
+                visible.append(visible.length() == 0 ? "" : " | ").append(text.group(1));
+            }
+        } catch (IOException unavailable) {
+            visible.append("hierarchy unavailable: ").append(unavailable);
         }
         return "screen [" + visible + "] answer [" + read(resultFile())
-                + "] shown [" + read(liveOutputFile()) + "] events [" + logTail() + "]";
+                + "] shown [" + read(liveOutputFile()) + "] events [" + logTail() + "]"
+                + " window [" + firstLine("dumpsys window", "mCurrentFocus=") + "]"
+                + " resumed [" + firstLine("dumpsys activity activities",
+                        "topResumedActivity=") + "]";
+    }
+
+    /**
+     * The first line of a shell dump that contains {@code needle}.
+     *
+     * <p>No pipe: {@code executeShellCommand} starts the string as a process
+     * rather than through a shell, so a {@code | grep} would be handed to
+     * {@code dumpsys} as arguments and match nothing.
+     */
+    private String firstLine(String command, String needle) throws IOException {
+        for (String line : device.executeShellCommand(command).split("\n")) {
+            if (line.contains(needle)) {
+                return line.trim();
+            }
+        }
+        return "none";
     }
 
     /** The last events the app recorded, on one line whose wording is greppable. */

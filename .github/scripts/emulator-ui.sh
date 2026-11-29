@@ -51,6 +51,57 @@ if [ "$abi" != x86_64 ]; then
 fi
 echo "emulator $serial, abi $abi"
 
+# A UI suite cannot run with a system dialog in front. Android puts one up over
+# an app that misses its input timeout, and a headless runner has nobody to
+# press "Wait". android-emulator-runner dismisses the keyguard with
+# `input keyevent 82` the moment the device reports booted; when the Pixel
+# Launcher is still finishing its first boot, that event times out (the adb call
+# took 8 s instead of 0.1 s on the run that exposed this), ActivityManager shows
+# "Pixel Launcher isn't responding", and the dialog keeps mCurrentFocus for the
+# rest of the run while the app under test draws behind it. UiAutomator then
+# sees only the dialog, so bringToFront() fails with an empty screen: the
+# ActivityTaskManager still reports the app as topResumed and Displayed, which
+# is why this is not an app bug and a test retry cannot fix it.
+#
+# HIDE_ERROR_DIALOGS stops a new dialog from being shown; a real ANR still
+# fails a test and stays in logcat. The broadcast closes one that is already
+# up. If a dialog still owns the focus, stop before the suite and name it,
+# instead of letting every test report "not in the foreground".
+clear_system_dialogs() {
+  adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+  # The documented way past the swipe keyguard; a synthesized MENU key is not.
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  local focused=""
+  for _ in $(seq 1 10); do
+    focused=$(adb shell dumpsys window | tr -d '\r' | grep -m1 'mCurrentFocus=' || true)
+    case "$focused" in
+      *"Not Responding:"*|*"Application Error:"*) sleep 1 ;;
+      *) break ;;
+    esac
+  done
+  case "$focused" in
+    *"Not Responding:"*|*"Application Error:"*)
+      echo "::error::a system dialog still holds the focus: $focused"
+      echo "::error::the UI suite would run behind it; nothing in it can pass"
+      exit 1
+      ;;
+  esac
+  echo "  focus: ${focused:-none}"
+}
+
+# What the device said while it booted, before android-e2e.sh clears the buffer
+# for its timings: the launcher's ANR is decided there, and that log says why.
+# The stream keeps the suite's own window and input history next to the test
+# logs for a failure that the assertions cannot explain by themselves.
+adb logcat -d -b all >"$E2E_LOG_DIR/logcat-boot.txt" 2>&1 || true
+adb logcat -v threadtime >"$E2E_LOG_DIR/logcat.txt" 2>&1 &
+logcat_pid=$!
+trap 'kill "$logcat_pid" >/dev/null 2>&1 || true' EXIT
+
+e2e_phase "dismiss the keyguard and any system dialog"
+clear_system_dialogs
+
 e2e_phase "install the Termux APK (timeout ${APK_INSTALL_TIMEOUT}s)"
 e2e_run_bounded "$APK_INSTALL_TIMEOUT" "Termux APK install" \
   adb install -r -g "$RUNNER_TEMP/termux.apk"
@@ -110,5 +161,10 @@ fi
 
 # The script uses the emulator adb already lists and refuses to run the install
 # group. Exact test counts are checked by the script.
+#
+# Checked again here: the Termux bootstrap runs for a minute on the same CPU,
+# and it is the other place an already starting launcher can time out.
+e2e_phase "check no system dialog came back"
+clear_system_dialogs
 e2e_phase "run the ui-only instrumentation (per-phase timeout ${INSTRUMENT_TIMEOUT:-600}s)"
 bash test/android-e2e.sh --ui-only --no-record
