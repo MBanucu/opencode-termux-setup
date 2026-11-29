@@ -82,7 +82,7 @@ if [ -z "$sdk" ]; then
     echo "no Android SDK found (looked at ANDROID_HOME, ANDROID_SDK_ROOT," >&2
     echo "$HOME/android-sdk and /usr/lib/android-sdk)." >&2
     echo "install the packages the app compiles against, then retry:" >&2
-    echo "  sdkmanager \"platforms;android-35\" \"build-tools;35.0.0\" \"platform-tools\"" >&2
+    echo "  sdkmanager \"platforms;android-35\" \"build-tools;36.0.0\" \"platform-tools\"" >&2
     exit 1
 fi
 export ANDROID_HOME=$sdk ANDROID_SDK_ROOT=$sdk

@@ -82,7 +82,8 @@ asks for consent, and hands one command to Termux through RUN_COMMAND. It then
 reports `opencode --version` back.
 
 - Source: https://github.com/MBanucu/opencode-termux-setup (GPL-3.0-or-later), subdir `android`
-- Build: `gradle`, wrapper 8.9, AGP 8.7.3, compileSdk 35, minSdk 24, JDK 17
+- Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
+  minSdk 24, JDK 17
   (the wrapper and the distribution SHA-256 live in
   `android/gradle/wrapper/gradle-wrapper.properties`)
 - No library dependencies; the app is a few activities and one BroadcastReceiver

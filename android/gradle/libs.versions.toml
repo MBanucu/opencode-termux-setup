@@ -6,16 +6,18 @@
 # are androidTest-only and never enter the release APK.
 
 [versions]
-# Keep this pair together: AGP 8.7.3 runs on Gradle 8.9, which is the wrapper
-# version.  docs/termux-build.md records why the AGP 9.5.2 / Gradle 9.9.2 line
-# is not used yet.
-agp = "8.7.3"
+# Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
+# wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
+# build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log
+# since 2025-03-13, and Gradle 9.9.2 entered the Gradle transparency log on
+# 2026-11-20.  docs/termux-build.md records the upgrade.
+agp = "9.5.2"
 
 # Android SDK levels and the build-tools the wrapper and CI install.
 compileSdk = "35"
 minSdk = "24"
 targetSdk = "35"
-buildTools = "35.0.0"
+buildTools = "36.0.0"
 
 # Bytecode level for javac.  JDK 17 or newer is required to build.
 java = "17"

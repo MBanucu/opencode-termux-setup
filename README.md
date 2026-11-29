@@ -54,7 +54,7 @@ writes its output to the same file when it finishes.
 
 ### Building and testing on the device
 
-The workflow in `.github/workflows/android.yml` is still the compiler of record, but a change can be built and checked here without pushing. The Gradle build is one command: `tools/termux-build.sh` finds `$HOME/android-sdk`, refuses to run without platform 35, build-tools 35.0.0 and Termux's bionic aapt2, and passes the aapt2 override only for this process. It never writes `local.properties`.
+The workflow in `.github/workflows/android.yml` is still the compiler of record, but a change can be built and checked here without pushing. The Gradle build is one command: `tools/termux-build.sh` finds `$HOME/android-sdk`, refuses to run without platform 35, build-tools 36.0.0 and Termux's bionic aapt2, and passes the aapt2 override only for this process. It never writes `local.properties`.
 
 ```bash
 tools/termux-build.sh                       # checkBuildEnv + assembleDebug
@@ -62,7 +62,7 @@ tools/termux-build.sh --offline lintDebug assembleDebugAndroidTest
 tools/termux-build.sh --check               # print the resolved SDK and aapt2
 ```
 
-`android/local.properties.example` is the manual alternative for an IDE. [`docs/termux-build.md`](docs/termux-build.md) records the toolchain decision (still AGP 8.7.3 / Gradle 8.9), the wrapper checksum, the androidTest lockfile and the measured configuration-cache times.
+`android/local.properties.example` is the manual alternative for an IDE. [`docs/termux-build.md`](docs/termux-build.md) records the toolchain (AGP 9.5.2 / Gradle 9.9.2), the wrapper checksum, the androidTest lockfile and the measured configuration-cache times.
 
 The device suite needs the adb tools from [`test/requirements.txt`](test/requirements.txt) in a local venv; the first install is the only step that needs the network:
 
