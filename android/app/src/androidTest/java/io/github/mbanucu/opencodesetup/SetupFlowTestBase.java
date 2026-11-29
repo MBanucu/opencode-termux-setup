@@ -235,15 +235,25 @@ public abstract class SetupFlowTestBase {
      * should not need a re-run to be understood.
      */
     private String diagnosis() throws Exception {
-        device.executeShellCommand("uiautomator dump /sdcard/diag.xml >/dev/null 2>&1");
+        String dump = device.executeShellCommand("uiautomator dump /sdcard/diag.xml 2>&1");
         String xml = device.executeShellCommand("cat /sdcard/diag.xml 2>/dev/null");
         StringBuilder visible = new StringBuilder();
         Matcher text = Pattern.compile("text=\"([^\"]+)\"").matcher(xml);
         while (text.find() && visible.length() < 300) {
             visible.append(visible.length() == 0 ? "" : " | ").append(text.group(1));
         }
+        String window = device.executeShellCommand(
+                "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mDreamingLockscreen'");
+        String resumed = device.executeShellCommand(
+                "dumpsys activity activities | grep -E 'ResumedActivity'");
+        String power = device.executeShellCommand(
+                "dumpsys power | grep -E 'mWakefulness='");
         return "screen [" + visible + "] answer [" + read(resultFile())
-                + "] shown [" + read(liveOutputFile()) + "] events [" + logTail() + "]";
+                + "] shown [" + read(liveOutputFile()) + "] events [" + logTail() + "]"
+                + " dump [" + dump.trim().replace('\n', ' ') + "]"
+                + " window [" + window.trim().replace('\n', ' ') + "]"
+                + " resumed [" + resumed.trim().replace('\n', ' ') + "]"
+                + " power [" + power.trim().replace('\n', ' ') + "]";
     }
 
     /** The last events the app recorded, on one line whose wording is greppable. */

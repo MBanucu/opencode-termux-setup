@@ -51,6 +51,30 @@ if [ "$abi" != x86_64 ]; then
 fi
 echo "emulator $serial, abi $abi"
 
+# Everything the device says while the suite runs, so a failure that does not
+# reproduce on its own still has the window manager's and the system's account
+# of it. Killing adb logcat on the way out flushes what is already buffered.
+adb logcat -c >/dev/null 2>&1 || true
+adb logcat -v threadtime >"$E2E_LOG_DIR/logcat.txt" 2>&1 &
+logcat_pid=$!
+trap 'kill "$logcat_pid" >/dev/null 2>&1 || true' EXIT
+
+# The focus, keyguard and resumed-activity state at a named point. A node dump
+# is empty both when nothing matches and when the accessibility service cannot
+# see a window at all; this says which one it is.
+capture_state() {
+  local label=$1
+  {
+    echo "== $label =="
+    adb shell dumpsys window |
+      grep -E 'mCurrentFocus|mFocusedApp|mDreamingLockscreen|mKeyguardShowing|mShowingDream'
+    adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'
+    adb shell dumpsys power | grep -E 'mWakefulness='
+    adb shell uiautomator dump /sdcard/state.xml 2>&1
+    adb shell cat /sdcard/state.xml 2>/dev/null | head -c 4000
+  } >>"$E2E_LOG_DIR/device-state.txt" 2>&1 || true
+}
+
 e2e_phase "install the Termux APK (timeout ${APK_INSTALL_TIMEOUT}s)"
 e2e_run_bounded "$APK_INSTALL_TIMEOUT" "Termux APK install" \
   adb install -r -g "$RUNNER_TEMP/termux.apk"
@@ -110,5 +134,9 @@ fi
 
 # The script uses the emulator adb already lists and refuses to run the install
 # group. Exact test counts are checked by the script.
+capture_state "before the suite"
 e2e_phase "run the ui-only instrumentation (per-phase timeout ${INSTRUMENT_TIMEOUT:-600}s)"
-bash test/android-e2e.sh --ui-only --no-record
+status=0
+bash test/android-e2e.sh --ui-only --no-record || status=$?
+capture_state "after the suite (exit $status)"
+exit "$status"
