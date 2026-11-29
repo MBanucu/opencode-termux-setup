@@ -82,6 +82,8 @@ test/.venv/bin/pip install --no-index --find-links test/.deps -r test/requiremen
 
 `test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. It then builds the sample APKs and runs their checks from the same command, so every suite has one entry; `--skip-samples` leaves them out and `--samples` runs only them. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
 
+`samples/build.sh` is a thin wrapper too: the sample's aapt2/javac/d8/package/sign pipeline is `third_party/termux-apkbuild`, vendored verbatim and pinned at v1.2.1 by `VERSION` and `SHA256SUMS`. Re-vendor from a checkout of the tag with `bin/apkbuild-vendor third_party/termux-apkbuild`; `test/test_apkbuild.py` fails if the copy drifts or if a build step grows back into the wrapper. The sample's own conventions — the xterm assets copied in at build time, JNI naming, the output path and the adb watcher — stay in that script.
+
 ### Two e2e tiers: hosted UI/pty, self-hosted full setup
 
 The instrumented suite is split by dependency in [`test/e2e-groups.sh`](test/e2e-groups.sh). The CI check name says which tier a green result covered:
