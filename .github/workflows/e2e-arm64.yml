@@ -51,16 +51,24 @@ jobs:
       - uses: actions/checkout@v4
 
       # adb-harness (discovery) and test-timings (ETA, history, steps) are one
-      # pin. Cache the wheels first, then install with --no-index, which is the
-      # same offline path the README documents for a phone run.
+      # pin. Do not use the download-then-`--no-index` path the hosted workflow
+      # uses: this host is aarch64/Python 3.14, where `zeroconf` has no cp314
+      # wheel, so `pip download` tries to build it and fails on its build
+      # dependencies. The phone already has `zeroconf` installed, so a venv with
+      # system site packages satisfies the `mdns` extra and the two pinned
+      # packages install as pure-Python wheels.
       - name: Install the e2e requirements
         run: |
           set -euo pipefail
-          python3 -m venv test/.venv
-          test/.venv/bin/pip download --quiet --disable-pip-version-check \
-            -r test/requirements.txt -d test/.deps
+          python3 -m venv --system-site-packages test/.venv
           test/.venv/bin/pip install --quiet --disable-pip-version-check \
-            --no-index --find-links test/.deps -r test/requirements.txt
+            -r test/requirements.txt
+          test/.venv/bin/test-timings --version
+          for tool in adb-connect adb-watch; do
+            [ -x "test/.venv/bin/$tool" ] || {
+              echo "::error::$tool missing after installing test/requirements.txt"; exit 1;
+            }
+          done
 
       # A wrong-architecture runner is not a reason to report success.
       - name: Preflight (aarch64 Android device)

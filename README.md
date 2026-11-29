@@ -89,6 +89,16 @@ test/.venv/bin/pip download -r test/requirements.txt -d test/.deps
 test/.venv/bin/pip install --no-index --find-links test/.deps -r test/requirements.txt
 ```
 
+On the aarch64 phone this cache does not work for `zeroconf`: there is no
+cp314 wheel, so `pip download` tries to build it. The phone already has
+`zeroconf` installed, so create the venv with `--system-site-packages` and
+install the two pinned packages normally:
+
+```bash
+python3 -m venv --system-site-packages test/.venv
+test/.venv/bin/pip install -r test/requirements.txt
+```
+
 `test/timings-pin-test.sh` checks the pin without a network or a device, so it runs in CI's fast `metadata` job.
 
 `test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. It then builds the sample APKs and runs their checks from the same command, so every suite has one entry; `--skip-samples` leaves them out and `--samples` runs only them. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
