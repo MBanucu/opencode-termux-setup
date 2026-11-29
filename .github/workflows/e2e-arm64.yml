@@ -1,19 +1,21 @@
 name: e2e-arm64
 
-# The full post-merge e2e gate, on the only hardware that can run it: a real
-# aarch64 Android device with Termux. It is opt-in until an `android-arm64`
-# self-hosted runner is online. Dispatching this workflow with no such runner
-# leaves the job queued - blocked, never green - which is the intended signal.
+# The full e2e gate, on the only hardware that can run it: a real aarch64
+# Android device with Termux. It runs when a GitHub release is published, and on
+# manual dispatch; the ref is the release tag, so the tree that is tested is the
+# tree that was released.
 #
-# Do not add `continue-on-error`, a `runs-on: ubuntu-*` fallback, or an `if:`
-# that skips the job when the runner is absent. Any of those would turn a
-# missing device into a passing release gate.
+# It deliberately does NOT run on pull requests or on every push to main. The
+# runner is the maintainer's daily phone: a run wakes and unlocks it and removes
+# and reinstalls the real opencode package. Release-time is when that cost buys
+# a verdict, and a release is the only event whose failure must block shipping.
+# A consequence is that this job cannot be a required status check in branch
+# protection: those apply to pull requests, where this job never runs.
 #
-# Once a runner exists, add the push trigger below, mark the check required in
-# branch protection, and make it part of the release checklist:
-#
-#   push:
-#     branches: [main]
+# A missing or offline runner leaves the job queued - blocked, never green -
+# which is the intended signal. Do not add `continue-on-error`, a
+# `runs-on: ubuntu-*` fallback, or an `if:` that skips the job when the runner
+# is absent: any of those would turn a missing device into a passing gate.
 #
 # The runner is a phone or board that is itself the device under test. It needs:
 #   * `uname -m` = aarch64, Termux with allow-external-apps=true;
@@ -26,6 +28,8 @@ name: e2e-arm64
 # aarch64 ELF and install.sh refuses any other uname -m.
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
