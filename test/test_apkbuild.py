@@ -132,7 +132,7 @@ class CITests(unittest.TestCase):
 
     def test_the_sample_job_installs_the_platform_it_builds_against(self):
         for package, count in (('"platforms;android-35"', 2),
-                               ('"build-tools;35.0.0"', 2)):
+                               ('"build-tools;36.0.0"', 2)):
             # The two Android jobs that build something install their own
             # packages; the sample build is one of them.
             self.assertGreaterEqual(self.workflow.count(package), count, package)

@@ -26,7 +26,7 @@ die() {
 }
 
 [ -f "$props" ] || die "missing $props"
-[ -f "$jar" ] || die "missing $jar; restore it with 'gradle wrapper --gradle-version 8.9'"
+[ -f "$jar" ] || die "missing $jar; restore it with 'gradle wrapper --gradle-version 9.9.2'"
 
 url=$(sed -n 's/^distributionUrl=//p' "$props" | head -1)
 hash=$(sed -n 's/^distributionSha256Sum=//p' "$props" | head -1)

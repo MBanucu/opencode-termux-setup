@@ -103,7 +103,10 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          # 36.0.0 is the only build-tools installed here, and termux-apkbuild
+          # takes the newest one it finds, so the Gradle-free sample builds with
+          # the same aapt2/d8 as the Gradle app.
+          "$manager" "platforms;android-35" "build-tools;36.0.0" >/dev/null
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       # The vendored copy is a release, not a local edit: check the two files
@@ -152,7 +155,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" >/dev/null
+          "$manager" "platforms;android-35" "build-tools;36.0.0" "platform-tools" >/dev/null
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       - name: Wrapper
@@ -193,7 +196,7 @@ jobs:
             ls -l "$apk"
             sha256sum "$apk"
           done
-          "$sdk/build-tools/35.0.0/aapt2" dump badging \
+          "$sdk/build-tools/36.0.0/aapt2" dump badging \
             app/build/outputs/apk/debug/app-debug.apk 2>/dev/null |
             grep -E '^(package|sdkVersion|targetSdkVersion|application-label|uses-permission)' |
             head -10 || true
@@ -237,7 +240,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" >/dev/null
+          "$manager" "platforms;android-35" "build-tools;36.0.0" "platform-tools" >/dev/null
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       # Two clean builds of the same commit must produce identical bytes.  The

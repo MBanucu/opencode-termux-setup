@@ -68,27 +68,31 @@ and must never be committed.
 
 ## What was verified here
 
-Verified on 2026-11-24 on Termux aarch64 / Android 15, unrooted:
+The 8.7.3 / 8.9 line was verified on 2026-11-24 on Termux aarch64 / Android 15,
+unrooted. The 9.5.2 / 9.9.2 line was verified on 2026-11-29 in a Linux sandbox
+with JDK 17, platform 35 and build-tools 36.0.0; the `Termux smoke build` job
+covers the phone for this line.
 
-| item | value |
-| --- | --- |
-| Gradle | 8.9 (wrapper; `distributionSha256Sum` checked against the downloaded archive) |
-| AGP | 8.7.3 (from `gradle/libs.versions.toml`) |
-| JDK | OpenJDK 21.0.13 |
-| SDK | `$HOME/android-sdk`, platform 35, build-tools 35.0.0 |
-| aapt2 | Termux 16.0.0.4, passed as `-Pandroid.aapt2FromMavenOverride=$PREFIX/bin/aapt2` |
-| clean checkout | `env -u ANDROID_HOME -u ANDROID_SDK_ROOT tools/termux-build.sh --offline assembleDebug assembleDebugAndroidTest` passed with no `local.properties` |
-| missing SDK | `tools/termux-build.sh --check` and Gradle settings each exit 1 with one actionable block |
-| missing aapt2 | the script exits 1 with `pkg install aapt2` |
-| `assembleDebug assembleDebugAndroidTest` | `BUILD SUCCESSFUL` |
-| `lintDebug` | `BUILD SUCCESSFUL` (required in CI) |
-| `bash test/fdroid-metadata-test.sh` | all metadata checks passed |
+| item | value | where |
+| --- | --- | --- |
+| Gradle | 9.9.2 (wrapper; `distributionSha256Sum` checked against the downloaded archive) | sandbox |
+| AGP | 9.5.2 (from `gradle/libs.versions.toml`) | sandbox |
+| JDK | 17 (sandbox), OpenJDK 21.0.13 (phone, 8.7.3 line) | both |
+| SDK | platform 35, build-tools 36.0.0 | sandbox |
+| aapt2 | Termux 16.0.0.4, passed as `-Pandroid.aapt2FromMavenOverride=$PREFIX/bin/aapt2` | phone |
+| clean checkout | `env -u ANDROID_HOME -u ANDROID_SDK_ROOT tools/termux-build.sh --offline assembleDebug assembleDebugAndroidTest` passed with no `local.properties` | phone |
+| missing SDK | `tools/termux-build.sh --check` and Gradle settings each exit 1 with one actionable block | phone |
+| missing aapt2 | the script exits 1 with `pkg install aapt2` | phone |
+| `assembleDebug assembleDebugAndroidTest` | `BUILD SUCCESSFUL` | both |
+| `lintDebug` | `BUILD SUCCESSFUL` (required in CI) | both |
+| two clean `assembleRelease` runs | byte-identical APK | sandbox |
+| `bash test/fdroid-metadata-test.sh` | all metadata checks passed | both |
 
 ## Requirements
 
 - JDK 17 or newer. Termux's `openjdk-21` is what this project is tested with;
-  the app compiles to Java 17 bytecode.
-- Android SDK with `platforms/android-35` and `build-tools/35.0.0`, the levels
+  the app compiles to Java 17 bytecode. AGP 9.5 needs 17 as its floor.
+- Android SDK with `platforms/android-35` and `build-tools/36.0.0`, the levels
   the catalog and CI use.
 - Termux's bionic `aapt2`: `pkg install aapt2` (Google ships aapt2 for x86_64
   only).
@@ -103,7 +107,7 @@ Verified on 2026-11-24 on Termux aarch64 / Android 15, unrooted:
 The Android build environment is not ready:
   - no Android SDK: export ANDROID_HOME=/path/to/android-sdk, or copy local.properties.example to local.properties and set sdk.dir
   - Android platform 35 is not installed in ...; run: sdkmanager "platforms;android-35"
-  - Android build-tools 35.0.0 are not installed in ...; run: sdkmanager "build-tools;35.0.0"
+  - Android build-tools 36.0.0 are not installed in ...; run: sdkmanager "build-tools;36.0.0"
   - no aapt2 override on Termux; add this to ~/.gradle/gradle.properties ...
   - the aapt2 override ... is not executable; run chmod +x ...
 See docs/termux-build.md for a working Termux setup.
@@ -116,52 +120,60 @@ it starts Gradle, and refuses to run on Termux when the bionic aapt2 is missing:
 error: Termux's bionic aapt2 is missing. Install it with: pkg install aapt2
 ```
 
-## Toolchain decision: stay on AGP 8.7.3 / Gradle 8.9
+## Toolchain: AGP 9.5.2 / Gradle 9.9.2
 
-The sibling Android projects use AGP 9.5.2 / Gradle 9.9.2. That pair was tried on
-this phone on 2026-11-24, in a scratch copy, with the installed Gradle 9.9.2 and
-Build Tools 36.0.0:
+The wrapper is Gradle 9.9.2 and the catalog pins AGP 9.5.2, the same pair the
+sibling Android projects use. AGP 9.5 requires Gradle 9.6 or newer, JDK 17 or
+newer and SDK Build Tools 36.0.0; `compileSdk` stays at 35.
 
-| task | result |
-| --- | --- |
-| `assembleDebug` | passed |
-| `assembleDebugAndroidTest` | passed |
-| `lintDebug` | passed |
-| `compileSdk` | 35 |
-| build time | `BUILD SUCCESSFUL in 28s` (warm dependency cache) |
+Why this is safe to build on F-Droid, which builds the tagged commit:
 
-It is **not** adopted yet, deliberately:
+- **Build Tools 36.0.0** has been in F-Droid's SDK transparency log since
+  2025-03-13. 34 fdroiddata recipes already install it, and fdroiddata's
+  `check apk` job installs it too, so an `assembleRelease` with AGP 9.5 is not
+  reaching for an unvetted SDK component.
+- **Gradle 9.9.2** is in the Gradle transparency log since 2026-11-20.
+  fdroiddata does not pin a Gradle/AGP pair of its own: the recipe supplies
+  `android/gradle/wrapper`, and the wrapper checksum below is what pins the
+  distribution.
+- The recipe installs both components explicitly before the build:
 
-- AGP 9.5 requires SDK Build Tools 36.0.0. F-Droid's buildserver availability
-  for that version has not been verified, and fdroiddata builds a tagged commit,
-  so a failed build there affects the published listing. This repository must
-  not change the toolchain on an unverified release path.
-- AGP 9.5.2 on Gradle 9.9.2 emits `Configuration.setVisible` deprecation
-  warnings. The 8.7.3 / 8.9 pair has no project-owned Gradle 10 deprecations.
-- The app is dependency-free Java, so the upgrade buys nothing here.
-- The androidTest lockfile is generated by the active AGP line: AGP 9 adds its
-  built-in Kotlin stdlib to the androidTest classpath, so its lockfile differs
-  from the 8.7.3 one. An upgrade must regenerate the lockfile as part of the
-  same change.
+  ```yaml
+      prebuild:
+        - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+  ```
 
-The 8.9 wrapper distribution is cached on this phone, so offline builds work
-today; its checksum is pinned below. The alternative remains one follow-up: bump
-`agp` in the catalog, the wrapper URL/checksum, the CI build-tools version and
-the fdroiddata notes together, regenerate the lockfile, then re-run the
-reproducible release job and `fdroid build` with Build Tools 36.0.0.
+  so the build does not depend on whatever an image happens to ship.
+
+`android.builtInKotlin=false` in `android/gradle.properties` keeps the upgrade
+to the toolchain only. AGP 9 otherwise wires its built-in Kotlin support into
+every variant: it adds about 636 KB of Kotlin runtime to an APK that contains no
+Kotlin, and it changes the androidTest classpath. With the flag off the APK's
+dex files contain no `kotlin` package, and the committed lockfile still
+describes exactly the same module set (Gradle 9's `--write-locks` would only add
+a one-line "how to regenerate" comment to its header).
+
+The wrapper downloads Gradle 9.9.2 once; after that `--offline` builds work from
+the Gradle user home. `assembleDebug`, `assembleDebugAndroidTest` and
+`lintDebug` pass on this line, and two clean `assembleRelease` runs are
+byte-identical (see `docs/reproducible-builds.md`).
 
 ## Wrapper integrity
 
 `android/gradle/wrapper/gradle-wrapper.properties` pins:
 
 ```
-distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
-distributionSha256Sum=d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.2-bin.zip
+distributionSha256Sum=971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b
 ```
 
 That is the checksum published at
-<https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256>. The
-wrapper itself refuses a distribution that does not match.
+<https://services.gradle.org/distributions/gradle-9.9.2-bin.zip.sha256>. The
+wrapper itself refuses a distribution that does not match. The JAR is the one
+`gradle wrapper --gradle-version 9.9.2 --distribution-type bin` writes under
+9.9.2 (SHA-256
+`621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8`); the
+`gradlew` launchers are unchanged because they only locate the JAR.
 
 CI runs both halves:
 
@@ -212,8 +224,8 @@ buildserver first.
 `org.gradle.configuration-cache=true` and `org.gradle.caching=true` are enabled
 in `android/gradle.properties`. CI keeps `--no-daemon`.
 
-Measured on this phone (Termux aarch64, Android 15, JDK 21), with the wrapper and
-`--offline`:
+Measured on this phone for the 8.7.3 / 8.9 line (Termux aarch64, Android 15,
+JDK 21), with the wrapper and `--offline`:
 
 | run | command | result |
 | --- | --- | --- |
@@ -221,10 +233,13 @@ Measured on this phone (Termux aarch64, Android 15, JDK 21), with the wrapper an
 | warm, cache reused | same command | `BUILD SUCCESSFUL in 2s`, cache entry reused, 3s wall |
 | lint | `./gradlew --offline lintDebug` | `BUILD SUCCESSFUL in 13s` |
 
-`--warning-mode all` reports no project-owned Gradle 10 deprecations on the
-8.7.3 / 8.9 line. The remaining line is AGP's
-`android.aapt2FromMavenOverride is experimental` notice, which describes the
-documented Termux workaround rather than this project's build logic.
+`--warning-mode all` with a fresh configuration (no configuration-cache entry)
+reports no project-owned Gradle 10 or Gradle 11 deprecations and no AGP
+deprecation notices on the 9.5.2 / 9.9.2 line. The one notice this setup can
+produce is AGP's `android.aapt2FromMavenOverride is experimental` option use,
+which describes the documented Termux workaround rather than this project's
+build logic; `android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE`
+keeps it out of the build log.
 
 ## Lint is required
 
@@ -301,6 +316,5 @@ opt-in.
 ## What this does not do
 
 - It does not publish an APK or trigger F-Droid.
-- It does not upgrade to AGP 9.5.2; see the toolchain decision above.
 - It does not commit dependency verification metadata; see the dependency
   boundary above.
