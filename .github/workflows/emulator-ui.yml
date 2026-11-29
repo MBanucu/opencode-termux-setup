@@ -20,6 +20,15 @@ name: emulator-ui
 
 on:
   workflow_dispatch:
+    inputs:
+      instrument_timeout:
+        description: >-
+          Seconds allowed per instrumentation call (default 600). A short value
+          such as 5 proves the timeout path fails with a named error and still
+          uploads the partial logs.
+        required: false
+        default: '600'
+        type: string
   push:
     branches: [main]
     paths:
@@ -97,8 +106,15 @@ jobs:
 
       - name: Run ui-only instrumentation
         uses: reactivecircus/android-emulator-runner@v2
+        # The emulator alone may take 1200 s (20 min) to boot. 45 minutes leaves
+        # ~25 for the Termux bootstrap, package install, APK installs and three
+        # phases, is half the job's 90-minute cap, and sits above the per-call
+        # bounds so a hang fails with a named error before this backstop.
+        timeout-minutes: 45
         env:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
+          # Push runs have no inputs; the default keeps 600 s there.
+          INSTRUMENT_TIMEOUT: ${{ inputs.instrument_timeout || '600' }}
         with:
           api-level: 35
           target: google_apis
@@ -121,6 +137,16 @@ jobs:
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/e2e-logs"
+          # The start marker is written before the first long call, so it also
+          # exists when the run died before instrumentation produced a log.
+          [ -s "$dir/phase.log" ] || {
+            echo "::error::phase.log is missing: the run never reached a phase marker"; exit 1;
+          }
+          grep -q 'start' "$dir/phase.log" || {
+            echo "::error::phase.log has no start marker"; exit 1;
+          }
+          echo "== phase markers =="
+          cat "$dir/phase.log"
           for file in setup-ui.log terminal.log denial.log; do
             [ -s "$dir/$file" ] || {
               echo "::error::$file is missing: that phase did not run"; exit 1;

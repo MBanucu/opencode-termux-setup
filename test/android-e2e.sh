@@ -33,11 +33,34 @@
 #
 # Set E2E_LOG_DIR to keep each phase's instrumentation output in that directory
 # (CI uploads it). The recording goes to test/recordings/<run>.mp4.
+#
+# Set INSTRUMENT_TIMEOUT (seconds, default 600) to bound each
+# `adb shell am instrument -w` call; APK_INSTALL_TIMEOUT (default 180) bounds
+# each install. A timeout prints a named error and exits 4, distinct from 1
+# (check failed), 2 (usage) and 3 (missing prerequisite). The bounds need
+# timeout(1); without it the calls run unbounded and the script says so once.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=test/e2e-groups.sh
 . "$root/test/e2e-groups.sh"
+# shellcheck source=test/e2e-timeout.sh
+. "$root/test/e2e-timeout.sh"
+
+INSTRUMENT_TIMEOUT=${INSTRUMENT_TIMEOUT:-600}
+APK_INSTALL_TIMEOUT=${APK_INSTALL_TIMEOUT:-180}
+for value in "$INSTRUMENT_TIMEOUT" "$APK_INSTALL_TIMEOUT"; do
+    case $value in
+        ''|*[!0-9]*)
+            echo "timeouts must be whole seconds, got '$value'" >&2
+            exit 2
+            ;;
+    esac
+    [ "$value" -gt 0 ] || {
+        echo "timeouts must be greater than zero, got '$value'" >&2
+        exit 2
+    }
+done
 
 # The run is recorded to test/recordings/<run>.mp4 unless --no-record is given.
 record=true
@@ -204,6 +227,26 @@ adb_has_device() {
     adb devices | awk 'NR > 1 && $2 == "device" { found = 1 } END { exit !found }'
 }
 
+# Keep what each phase printed when CI or a debugging run asks for it. The
+# directory is created before the connect so a failure there still leaves the
+# start marker for the `if: always()` upload.
+log_dir=${E2E_LOG_DIR:-}
+if [ -n "$log_dir" ]; then
+    mkdir -p "$log_dir"
+    # A log from a previous full run would make a ui-only run look as if it had
+    # executed the install phase; the workflow checks for exactly that file.
+    rm -f "$log_dir/setup-ui.log" "$log_dir/install.log" "$log_dir/terminal.log" \
+        "$log_dir/denial.log" "$log_dir/single.log"
+fi
+if [ -n "$only" ]; then
+    mode="one test ($only)"
+elif $ui_only; then
+    mode=ui-only
+else
+    mode=full
+fi
+e2e_phase "android-e2e: start, mode $mode (instrument timeout ${INSTRUMENT_TIMEOUT}s)"
+
 echo "== connect =="
 if adb_has_device; then
     echo "  using the device adb already lists: $(adb get-serialno 2>/dev/null || echo unknown)"
@@ -246,15 +289,6 @@ fi
 
 adb wait-for-device
 
-# Keep what each phase printed when CI or a debugging run asks for it.
-log_dir=${E2E_LOG_DIR:-}
-if [ -n "$log_dir" ]; then
-    mkdir -p "$log_dir"
-    # A log from a previous full run would make a ui-only run look as if it had
-    # executed the install phase; the workflow checks for exactly that file.
-    rm -f "$log_dir/setup-ui.log" "$log_dir/install.log" "$log_dir/terminal.log" \
-        "$log_dir/denial.log" "$log_dir/single.log"
-fi
 new_log() {
     if [ -n "$log_dir" ]; then
         printf '%s/%s\n' "$log_dir" "$1"
@@ -279,16 +313,29 @@ echo "== install =="
 # with INSTALL_FAILED_UPDATE_INCOMPATIBLE: that is the one case worth starting
 # from a clean package.
 install_apk() {
-    local path=$1 package=$2 output
-    if output=$(adb install -r "$path" 2>&1); then
+    local path=$1 package=$2 output status=0
+    output=$(e2e_run_bounded "$APK_INSTALL_TIMEOUT" "install $package" \
+        adb install -r "$path" 2>&1) || status=$?
+    if [ "$status" -eq 0 ]; then
         echo "  $package installed over the previous build"
         return 0
+    fi
+    if [ "$status" -eq "$E2E_TIMEOUT_EXIT" ]; then
+        printf '%s\n' "$output" >&2
+        exit "$E2E_TIMEOUT_EXIT"
     fi
     case "$output" in
         *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*"signatures do not match"*)
             echo "  $package was signed differently; reinstalling it from scratch"
             adb uninstall "$package" >/dev/null 2>&1 || true
-            adb install "$path"
+            status=0
+            output=$(e2e_run_bounded "$APK_INSTALL_TIMEOUT" "reinstall $package" \
+                adb install "$path" 2>&1) || status=$?
+            if [ "$status" -eq "$E2E_TIMEOUT_EXIT" ]; then
+                printf '%s\n' "$output" >&2
+                exit "$E2E_TIMEOUT_EXIT"
+            fi
+            [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
             ;;
         *)
             printf '%s\n' "$output" >&2
@@ -297,7 +344,9 @@ install_apk() {
     esac
 }
 
+e2e_phase "install the app APK (timeout ${APK_INSTALL_TIMEOUT}s)"
 install_apk "$apk" "$pkg"
+e2e_phase "install the test APK (timeout ${APK_INSTALL_TIMEOUT}s)"
 install_apk "$test_apk" "$pkg.test"
 
 # mktemp honours TMPDIR: Termux has no writable /tmp, so a hard-coded path made
@@ -351,11 +400,21 @@ run_phase() {
     local class=$1 log=$2 label=${3:-$1} started
     start_estimates "$class"
     started=$(date +%s)
+    e2e_phase "$label: instrumentation starts (timeout ${INSTRUMENT_TIMEOUT}s)"
     # Window animations are pure wall clock for a test that taps and waits:
     # the flag covers the activities this run starts, and nothing else.
-    adb shell am instrument -w --no-window-animation \
-        -e class "$class" -e runId "$run_id" "$runner" \
-        | tee "$log" || true
+    #
+    # The bound wraps `bash -c` around the pipeline on purpose: timeout(1) has
+    # to see the whole `adb | tee`, because killing adb alone would leave tee
+    # waiting on the pipe and still hold the step. A non-timeout adb failure is
+    # left to the caller's summary assertion, as before.
+    e2e_run_bounded "$INSTRUMENT_TIMEOUT" "$label instrumentation" \
+        bash -c '
+            set -o pipefail
+            adb shell am instrument -w --no-window-animation \
+                -e class "$1" -e runId "$2" "$3" \
+                | tee "$4"
+        ' _ "$class" "$run_id" "$runner" "$log" || true
     stop_estimates
     # What the phase cost, so the quiet stretches in the recording have a number
     # next to them instead of only a span.
@@ -484,6 +543,7 @@ for i in "${!phase_label[@]}"; do
             ;;
     esac
 
+    e2e_phase "phase $label: start (${expect:-one or more tests} expected)"
     echo "== $label =="
     if $timing && [ -n "$expect" ]; then
         predict "$classes"
