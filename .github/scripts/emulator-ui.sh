@@ -50,11 +50,19 @@ fi
 # The app wraps commands in `script` and resizes with `stty`; the base bootstrap
 # does not guarantee them. No opencode, and no package from the opencode
 # repository.
+#
+# Installs are non-interactive: the bootstrap's openssl is older than the one in
+# the Termux repository, so `pkg install` moves it forward, and a conffile
+# prompt for openssl.cnf has nobody to answer it here - it waits on stdin until
+# the 90-minute timeout and then fails. DEBIAN_FRONTEND plus the dpkg options
+# take the package's own file (this is a fresh bootstrap, so there is no local
+# edit to keep), and </dev/null makes any prompt a no-op instead of a hang.
 adb shell "run-as com.termux env \
   HOME=/data/data/com.termux/files/home \
   PREFIX=/data/data/com.termux/files/usr \
   PATH=/data/data/com.termux/files/usr/bin:/system/bin \
-  bash -lc 'pkg update -y && pkg install -y util-linux coreutils'"
+  DEBIAN_FRONTEND=noninteractive \
+  bash -lc 'pkg update -y && pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confnew util-linux coreutils < /dev/null'"
 
 if adb shell run-as com.termux test -e files/usr/bin/opencode; then
   echo "::error::opencode is installed; the ui-only job must not depend on it"
