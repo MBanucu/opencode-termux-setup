@@ -96,10 +96,12 @@ The classes are split by dependency in `test/e2e-groups.sh`:
   Android asks for `com.termux.permission.RUN_COMMAND`, and a denial produces the
   explanation with a link to the app settings. None of this downloads opencode,
   so it runs on the hosted x86_64 emulator.
-- **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest` and
-  `PtyResizeTest`: terminal geometry, the PTY width/height a command actually
-  sees, raw escape rendering and live resizing. They run commands in Termux but
-  install nothing, so they also run in `--ui-only`.
+- **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest`,
+  `PtyResizeTest` and `NativeTerminalTest`: terminal geometry, the PTY
+  width/height a command actually sees, raw escape rendering, live resizing, and
+  the native read-only surface behind `terminal_native=true` (rendering,
+  scrollback, copy-all and the same resize path). They run commands in Termux
+  but install nothing, so they also run in `--ui-only`.
 - **`install`** — `SetupFlowInstallTest`. **Remove really removes**: it presses
   the page's action, waits for Termux's output, then asks "Check setup" until
   Termux reports `opencode is not installed`; **Start setup really installs**:

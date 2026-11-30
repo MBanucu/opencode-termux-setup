@@ -86,10 +86,14 @@ reports `opencode --version` back.
   minSdk 24, JDK 17
   (the wrapper and the distribution SHA-256 live in
   `android/gradle/wrapper/gradle-wrapper.properties`)
-- No library dependencies; the app is a few activities and one BroadcastReceiver
-- The terminal is xterm.js 5.5.0 (MIT), vendored under `app/src/main/assets/`
-  with its licence and loaded from `file:///android_asset`; network loads in the
-  WebView are blocked
+- Three runtime dependencies, pinned exactly: the two Termux RUN_COMMAND
+  artifacts and `android-accessible-terminal:0.3.0` (GPL-3.0-or-later, no
+  transitive dependencies); all come from Maven Central at fixed coordinates
+- The default terminal is xterm.js 5.5.0 (MIT), vendored under
+  `app/src/main/assets/` with its licence and loaded from
+  `file:///android_asset`; network loads in the WebView are blocked. The native
+  terminal module is linked into the APK and used only when a read-only page is
+  launched with the `terminal_native` flag
 - No INTERNET permission: Termux performs the download the app describes
 - Reproducible release build: dependency metadata and BuildConfig are disabled,
   and CI builds `assembleRelease` twice and compares the APKs byte for byte

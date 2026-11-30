@@ -2,10 +2,11 @@
 # this file ships with, so bump `agp` and the wrapper together, and update the
 # fdroiddata notes in the same commit.
 #
-# The app's only runtime dependencies are the two Termux RUN_COMMAND artifacts,
-# published from MBanucu/termux-adb-bridge tag v0.1.0 on Maven Central.  They
-# are pinned exactly, like everything else here.  The four androidx.test
-# libraries and JUnit are test-only and never enter the release APK.
+# The app's runtime dependencies are the two Termux RUN_COMMAND artifacts,
+# published from MBanucu/termux-adb-bridge tag v0.1.0 on Maven Central, and the
+# native terminal module.  They are pinned exactly, like everything else here.
+# The four androidx.test libraries and JUnit are test-only and never enter the
+# release APK.
 
 [versions]
 # termux-run-command is the AAR with the intent builder; it exposes
@@ -13,6 +14,10 @@
 # declared in [libraries] and both versions are pinned here.
 termux-run-command = "0.1.0"
 termux-result = "0.1.0"
+# The native accessible terminal, behind the terminal_native flag on read-only
+# pages.  AAR, no transitive dependencies, minSdk 24, GPL-3.0-or-later - the
+# same licence as this app, so the combined work stays GPL-3.0-or-later.
+android-accessible-terminal = "0.3.0"
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
 # wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
 # build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log
@@ -44,6 +49,7 @@ androidx-test-uiautomator = "2.3.0"
 [libraries]
 termux-run-command = { module = "io.github.mbanucu:termux-run-command", version.ref = "termux-run-command" }
 termux-result = { module = "io.github.mbanucu:termux-result", version.ref = "termux-result" }
+android-accessible-terminal = { module = "io.github.mbanucu:android-accessible-terminal", version.ref = "android-accessible-terminal" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }

@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -55,9 +56,11 @@ import java.util.regex.Pattern;
  * through {@link RunCommandReceiver} while the page is resumed, and a result that
  * arrives while another page is on top is handed over on the next resume.
  *
- * <p>The terminal is xterm.js, bundled in {@code assets/terminal.html}. It is
- * given the PTY's bytes unchanged, so wrapping, colours, cursor movement and
- * scrollback are the work of the emulator rather than of this file.
+ * <p>The terminal is xterm.js, bundled in {@code assets/terminal.html}, unless a
+ * read-only page asks for the native surface with {@code terminal_native=true}.
+ * Either renderer is given the PTY's bytes unchanged, so wrapping, colours,
+ * cursor movement and scrollback are the work of the terminal rather than of
+ * this file.
  *
  * <p>Nothing here is a dialog: consent, failures and the refusal notice are all
  * part of the page, so there is no overlay to dismiss before reading what
@@ -66,6 +69,8 @@ import java.util.regex.Pattern;
 abstract class PageActivity extends Activity implements RunCommandReceiver.Listener {
 
     private static final int REQUEST_RUN_COMMAND = 7;
+    /** Opt-in to the native read-only terminal surface; off by default. */
+    static final String EXTRA_NATIVE = "terminal_native";
     /** The emulator's size as published in the tail report. */
     private static final Pattern COLS = Pattern.compile("\"cols\":(\\d+)");
     private static final Pattern ROWS = Pattern.compile("\"rows\":(\\d+)");
@@ -89,7 +94,10 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private TextView headerTitle;
     private Button noticeAction;
     private ScrollView page;
+    /** The xterm WebView, when the xterm surface is in use. */
     private WebView output;
+    /** The terminal renderer; null until the page builds its terminal. */
+    private TerminalSurface terminal;
     private View terminalFrame;
     private ProgressBar busy;
     private Button copyButton;
@@ -114,6 +122,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private volatile int rows;
     /** Whether this page's keyboard is wired into the command's stdin. */
     private boolean inputEnabled;
+    /** Bumped on every clear, so output already in flight cannot repaint it. */
+    private volatile int screenGeneration;
     private volatile boolean streamed;
     /** True while a command runs: accessibility updates wait until it ends. */
     private volatile boolean commandRunning;
@@ -275,7 +285,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         // terminal on screen.
         if (terminalFrame != null) {
             terminalFrame.setVisibility(View.VISIBLE);
-            terminalFrame.post(() -> script("fitNow()"));
+            fitTerminalLater(terminalFrame);
         }
     }
 
@@ -313,18 +323,25 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         params.height = Math.max(dp(120),
                 Math.round(getResources().getDisplayMetrics().heightPixels * fraction));
         frame.setLayoutParams(params);
-        frame.post(() -> script("fitNow()"));
+        fitTerminalLater(frame);
     }
 
     /** Empties the terminal so a probe or a filler starts from a clean screen. */
     protected void clearTerminal() {
         fillerDone = false;
-        script("resetTerm()");
+        outputBox();
+        screenGeneration++;
+        if (terminal != null) {
+            terminal.reset();
+        }
     }
 
     /** Lets a reused page measure itself again for its new intent. */
     protected void thawTerminal() {
-        script("thawFit()");
+        outputBox();
+        if (terminal != null) {
+            terminal.thawFit();
+        }
     }
 
     /** Drops the command this page is showing, so a new intent can take its place. */
@@ -344,6 +361,14 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     @Override
     protected void onDestroy() {
         stopListening();
+        if (terminalFrame != null) {
+            column.removeView(terminalFrame);
+            terminalFrame = null;
+        }
+        if (terminal != null) {
+            terminal.close();
+            terminal = null;
+        }
         if (output != null) {
             column.removeView(output);
             output.destroy();
@@ -443,70 +468,36 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     /**
-     * The terminal this page prints Termux output into: the xterm.js emulator
-     * loaded from the app's own assets, framed like a window in the page. The
-     * page never navigates anywhere and the contents are never fetched from a
-     * network, so the WebView is only a canvas for that asset.
+     * The terminal this page prints Termux output into.
+     *
+     * <p>By default that is the xterm.js emulator loaded from the app's own
+     * assets, framed like a window in the page. The page never navigates
+     * anywhere and the contents are never fetched from a network, so the
+     * WebView is only a canvas for that asset.
+     *
+     * <p>With {@code terminal_native=true} a read-only page uses the native
+     * {@code TerminalView} instead. The frame, progress strip, footer rows and
+     * the transport are the same; only the renderer behind this seam changes.
      */
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    protected WebView outputBox() {
-        if (output == null) {
-            WebView web = new WebView(this);
-            web.setId(R.id.output);
-            web.setBackgroundColor(0xFF101418);
+    protected TerminalSurface outputBox() {
+        if (terminal == null) {
             // A page that takes typing is the exception: the keyboard is how its
             // bytes reach the PTY. Everything else stays unfocusable, so a tap
             // cannot raise a keyboard the command would have no use for.
             inputEnabled = getIntent() != null
                     && getIntent().getBooleanExtra("terminal_input", false);
-            web.setFocusable(inputEnabled);
-            web.setFocusableInTouchMode(inputEnabled);
-
-            WebSettings settings = web.getSettings();
-            settings.setJavaScriptEnabled(true);
-            settings.setBlockNetworkLoads(true);
-            settings.setAllowContentAccess(false);
-
-            // The only bridge into the page: the emulator's screen text, so a
-            // screen reader and the end-to-end test can read what it shows.
-            web.addJavascriptInterface(new Screen(), "AndroidBridge");
-            web.setWebViewClient(new WebViewClient() {
-                @Override
-                public void onPageFinished(WebView view, String url) {
-                    outputLoaded = true;
-                    while (true) {
-                        String next;
-                        synchronized (waitingScripts) {
-                            next = waitingScripts.pollFirst();
-                        }
-                        if (next == null) {
-                            break;
-                        }
-                        view.evaluateJavascript(next, null);
-                    }
-                    view.evaluateJavascript("fitNow()", null);
-                }
-            });
-
-            // A page ScrollView would otherwise steal the terminal's own scroll.
-            web.setOnTouchListener((view, event) -> {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    view.getParent().requestDisallowInterceptTouchEvent(true);
-                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    view.getParent().requestDisallowInterceptTouchEvent(false);
-                }
-                return false;
-            });
 
             // Square and unlidded: every pixel the rounded frame and its inset
             // used to spend on shape is a cell the program on the other side of
             // the PTY gets to draw on.
             FrameLayout frame = new FrameLayout(this);
-            frame.addView(web, new FrameLayout.LayoutParams(
+            terminal = nativeRequested() ? nativeSurface() : xtermSurface();
+            frame.addView(terminal.view(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             frame.setVisibility(View.GONE);
             terminalFrame = frame;
+            Diagnostics.log(this, "terminal:" + (terminal instanceof NativeTerminalSurface
+                    ? "native" : "xterm"));
 
             // A test can pin the height through the intent, so the same terminal
             // can be measured tall and short on one device.
@@ -606,8 +597,16 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                     keys.addView(bottom, keyRowParams());
                 } else {
                     // A page whose output is only read keeps the rows' height, so
-                    // the terminal does not shrink when a command starts.
-                    keys.addView(keyRow(), keyRowParams());
+                    // the terminal does not shrink when a command starts. The
+                    // native read-only surface gets a copy-all key in the last
+                    // cell: xterm read-only pages have never had one, and the flag
+                    // must not change the fallback's layout.
+                    LinearLayout first = keyRow();
+                    if (terminal instanceof NativeTerminalSurface) {
+                        first.addView(new View(this), keyParams(7f));
+                        first.addView(copyKey(), keyParams(1f));
+                    }
+                    keys.addView(first, keyRowParams());
                     keys.addView(keyRow(), keyRowParams());
                 }
                 column.addView(keys, new LinearLayout.LayoutParams(
@@ -618,25 +617,221 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                 copyButton.setText(R.string.copy_output);
                 copyButton.setAllCaps(false);
                 copyButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                copyButton.setOnClickListener(v -> copy(screen));
+                copyButton.setOnClickListener(v -> copyAll());
                 // Only meaningful once there is output; hidden until then, so it
                 // does not sit on a page that has run nothing.
                 copyButton.setVisibility(View.GONE);
                 column.addView(copyButton, buttonParams());
             }
-
-            output = web;
-            // The font travels in the URL so it is in place before the terminal
-            // measures its first grid. The PTY is sent that grid, and a font set
-            // after the command starts would leave it drawing to the old width.
-            int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
-            String query = font > 0 ? "?font=" + font : "";
-            if (inputEnabled) {
-                query += (query.isEmpty() ? "?" : "&") + "input=1";
-            }
-            web.loadUrl("file:///android_asset/terminal.html" + query);
         }
-        return output;
+        return terminal;
+    }
+
+    /**
+     * Whether this launch asked for the native surface, and may have it.
+     *
+     * <p>The interactive opencode page keeps xterm until Phase 3: its keyboard,
+     * paste, raw-input and focus paths are not wired to the native view yet.
+     */
+    private boolean nativeRequested() {
+        if (getIntent() == null
+                || !getIntent().getBooleanExtra(EXTRA_NATIVE, false)) {
+            return false;
+        }
+        if (inputEnabled) {
+            Diagnostics.log(this, "terminal:native deferred for the input page");
+            return false;
+        }
+        return true;
+    }
+
+    /** The xterm.js page, unchanged: the default for every launch. */
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private TerminalSurface xtermSurface() {
+        WebView web = new WebView(this);
+        web.setId(R.id.output);
+        web.setBackgroundColor(0xFF101418);
+        web.setFocusable(inputEnabled);
+        web.setFocusableInTouchMode(inputEnabled);
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setBlockNetworkLoads(true);
+        settings.setAllowContentAccess(false);
+
+        // The only bridge into the page: the emulator's screen text, so a
+        // screen reader and the end-to-end test can read what it shows.
+        web.addJavascriptInterface(new Screen(), "AndroidBridge");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                outputLoaded = true;
+                while (true) {
+                    String next;
+                    synchronized (waitingScripts) {
+                        next = waitingScripts.pollFirst();
+                    }
+                    if (next == null) {
+                        break;
+                    }
+                    view.evaluateJavascript(next, null);
+                }
+                view.evaluateJavascript("fitNow()", null);
+            }
+        });
+
+        // A page ScrollView would otherwise steal the terminal's own scroll.
+        web.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                view.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                view.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        });
+
+        output = web;
+
+        // The font travels in the URL so it is in place before the terminal
+        // measures its first grid. The PTY is sent that grid, and a font set
+        // after the command starts would leave it drawing to the old width.
+        int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
+        String query = font > 0 ? "?font=" + font : "";
+        if (inputEnabled) {
+            query += (query.isEmpty() ? "?" : "&") + "input=1";
+        }
+        web.loadUrl("file:///android_asset/terminal.html" + query);
+        return new XtermSurface(web);
+    }
+
+    /** The native read-only renderer, with the page as its grid/screen host. */
+    private TerminalSurface nativeSurface() {
+        // AAT bases its type on scaledDensity * 9, so a configuration whose
+        // fontScale is fontPx / 9 gives the view the same pixel size xterm gets
+        // from `?font=`. AAT then applies its own 80-column fit on top, which is
+        // why a phone at the 80-column floor keeps the same grid at any size.
+        int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
+        Context context = this;
+        if (font > 0) {
+            Configuration configuration = new Configuration(getResources().getConfiguration());
+            configuration.fontScale = font / 9f;
+            context = createConfigurationContext(configuration);
+        }
+        return new NativeTerminalSurface(context, new NativeTerminalSurface.Host() {
+            @Override
+            public void onGrid(int cols, int rows) {
+                nativeGrid(cols, rows);
+            }
+
+            @Override
+            public void onScreen(String text) {
+                publishScreen(text);
+            }
+
+            @Override
+            public void onReply(String bytes) {
+                liveStream.send(bytes.getBytes(StandardCharsets.UTF_8));
+                Diagnostics.log(PageActivity.this, "reply:" + bytes.length());
+            }
+        });
+    }
+
+    /** The xterm WebView, unchanged, behind the terminal seam. */
+    private final class XtermSurface implements TerminalSurface {
+
+        private final WebView web;
+
+        XtermSurface(WebView web) {
+            this.web = web;
+        }
+
+        @Override
+        public View view() {
+            return web;
+        }
+
+        @Override
+        public void write(String chunk) {
+            if (chunk == null || chunk.isEmpty()) {
+                return;
+            }
+            String encoded = Base64.encodeToString(
+                    chunk.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+            script("writeB64('" + encoded + "')");
+        }
+
+        @Override
+        public void reset() {
+            script("resetTerm()");
+        }
+
+        @Override
+        public void waiting(String text) {
+            script("waitingB64('" + Base64.encodeToString(
+                    text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP) + "')");
+        }
+
+        @Override
+        public void fitNow() {
+            script("fitNow()");
+        }
+
+        @Override
+        public void lockFit() {
+            script("lockFit()");
+        }
+
+        @Override
+        public void thawFit() {
+            script("thawFit()");
+        }
+
+        @Override
+        public String screenText() {
+            return screen;
+        }
+
+        @Override
+        public void setAccessibilityText(CharSequence text) {
+            web.setContentDescription(text);
+        }
+
+        @Override
+        public void focusKeyboard() {
+            web.requestFocus();
+            // xterm collects keystrokes in a textarea of its own; focusing the
+            // web view alone leaves the keyboard with no element to type into.
+            script("focusTerm()");
+            InputMethodManager ime =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (ime != null) {
+                ime.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
+            }
+        }
+
+        @Override
+        public void blurKeyboard() {
+            // The IME is anchored to xterm's textarea: hiding the window alone
+            // leaves the keyboard up, because the focused element still asks for
+            // it. Blur it first.
+            script("blurTerm()");
+            web.clearFocus();
+            InputMethodManager ime =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (ime != null) {
+                ime.hideSoftInputFromWindow(web.getWindowToken(), 0);
+            }
+        }
+
+        @Override
+        public boolean keyboardOpen() {
+            return PageActivity.this.keyboardOpen(web);
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     /**
@@ -739,7 +934,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         view.setTextColor(0xFF7C8792);
         view.setContentDescription(getString(R.string.copy_short));
-        view.setOnClickListener(v -> copy(screen));
+        view.setOnClickListener(v -> copyAll());
         return view;
     }
 
@@ -788,28 +983,19 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      * come back without leaving the page.
      */
     private void toggleKeyboard() {
-        WebView box = output;
-        InputMethodManager ime =
-                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (box == null || ime == null) {
+        if (terminal == null) {
             return;
         }
-        if (keyboardOpen(box)) {
+        if (terminal.keyboardOpen()) {
             // xterm types into a textarea of its own and the IME is anchored to
             // it: hiding the window alone leaves the keyboard up, because the
             // focused element is still there asking for it. Blur it first.
-            script("blurTerm()");
-            box.clearFocus();
-            ime.hideSoftInputFromWindow(box.getWindowToken(), 0);
+            terminal.blurKeyboard();
             keyboardShown = false;
             Diagnostics.log(this, "keyboard:hide");
             return;
         }
-        box.requestFocus();
-        // xterm collects keystrokes in a textarea of its own; focusing the web
-        // view alone leaves the keyboard with no element to type into.
-        script("focusTerm()");
-        ime.showSoftInput(box, InputMethodManager.SHOW_IMPLICIT);
+        terminal.focusKeyboard();
         Diagnostics.log(this, "keyboard:show");
     }
 
@@ -901,7 +1087,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         showTerminalFrame();
         write(new String(Base64.decode(base64Bytes, Base64.NO_WRAP), StandardCharsets.UTF_8));
         if (terminalFrame != null) {
-            terminalFrame.post(() -> script("fitNow()"));
+            fitTerminalLater(terminalFrame);
         }
     }
 
@@ -1004,7 +1190,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             // The PTY has this grid now: the page keeps it, re-fits it when the
             // window moves (the keyboard opening, for one) and reports the
             // result, which is the size sent to the PTY below.
-            script("lockFit()");
+            terminal.lockFit();
             Diagnostics.log(this, "sent " + label + " port="
                     + (port == 0 ? "none" : port)
                     + " pty=" + columns + "x" + rows);
@@ -1038,7 +1224,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             int verdict = text.lastIndexOf("exit code ");
             write("\n" + (verdict < 0 ? text : text.substring(verdict)) + "\n");
         } else {
-            script("resetTerm()");
+            screenGeneration++;
+            terminal.reset();
             write(text);
         }
         reveal();
@@ -1050,10 +1237,10 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      */
     protected void running(boolean active) {
         commandRunning = active;
-        if (!active && output != null && screen != null) {
+        if (!active && terminal != null && screen != null) {
             // The stream has stopped: the finished screen goes to accessibility
             // once, where a screen reader can read it in full.
-            output.setContentDescription(screen);
+            terminal.setAccessibilityText(screen);
         }
         for (Button button : actionButtons) {
             button.setEnabled(!active);
@@ -1082,14 +1269,46 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         }
     }
 
-    /** Hands one chunk of the PTY's output to the emulator, unchanged. */
-    private void write(String chunk) {
-        if (chunk.isEmpty()) {
+    /**
+     * Copies everything the terminal holds.
+     *
+     * <p>The xterm page publishes the text it is showing; the native view keeps
+     * 5000 rows of scrollback and returns all of it, so a reader can take home
+     * the part that scrolled off the top. Both are the renderer's own copy
+     * buffer, not a sanitized result bundle.
+     */
+    private void copyAll() {
+        String text = terminal == null ? screen : terminal.screenText();
+        if (text == null || text.isEmpty()) {
             return;
         }
-        String encoded = Base64.encodeToString(
-                chunk.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-        script("writeB64('" + encoded + "')");
+        copy(text);
+        Diagnostics.log(this, "copy:" + text.length());
+    }
+
+    /** Hands one chunk of the PTY's output to the terminal, unchanged. */
+    private void write(String chunk) {
+        if (chunk == null || chunk.isEmpty()) {
+            return;
+        }
+        // LiveStream's pump calls this from its own thread. Building the
+        // terminal or feeding a view is UI work, so every chunk goes through
+        // the page's handler; an early chunk still finds the terminal built.
+        // The generation is read here, not in the runnable: a clear between the
+        // two means this chunk belonged to the command that was cleared.
+        int generation = screenGeneration;
+        ui.post(() -> {
+            if (isFinishing() || isDestroyed() || generation != screenGeneration) {
+                return;
+            }
+            if (terminal == null) {
+                outputBox();
+            }
+            TerminalSurface surface = terminal;
+            if (surface != null) {
+                surface.write(chunk);
+            }
+        });
     }
 
     /**
@@ -1111,9 +1330,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     private void reveal() {
-        WebView box = output;
         View frame = terminalFrame;
-        if (box == null || frame == null) {
+        if (terminal == null || frame == null) {
             return;
         }
         frame.setVisibility(View.VISIBLE);
@@ -1122,7 +1340,10 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             copyButton.setEnabled(true);
         }
         frame.post(() -> {
-            script("fitNow()");
+            TerminalSurface surface = terminal;
+            if (surface != null) {
+                surface.fitNow();
+            }
             ScrollView scroller = page;
             if (scroller == null) {
                 // The terminal-first page has no fold to scroll past.
@@ -1137,6 +1358,16 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                     : Math.min(frame.getTop(),
                             Math.max(0, frame.getBottom() - viewport + dp(8)));
             scroller.smoothScrollTo(0, target);
+        });
+    }
+
+    /** Re-fits once layout has run, unless the page was destroyed in between. */
+    private void fitTerminalLater(View frame) {
+        frame.post(() -> {
+            TerminalSurface surface = terminal;
+            if (surface != null) {
+                surface.fitNow();
+            }
         });
     }
 
@@ -1161,10 +1392,12 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         running(true);
         screen = "";
         streamed = false;
-        script("resetTerm()");
+        screenGeneration++;
+        if (terminal != null) {
+            terminal.reset();
+            terminal.waiting(getString(R.string.output_waiting));
+        }
         String waiting = getString(R.string.output_waiting);
-        script("waitingB64('" + Base64.encodeToString(
-                waiting.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP) + "')");
         File file = screenFile();
         if (file != null) {
             try (FileOutputStream out = new FileOutputStream(file)) {
@@ -1269,13 +1502,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
          * keyboard opens and the view gets shorter.
          */
         private void resizePty(int cols, int rows) {
-            if (cols < 20 || rows < 5 || !control.connected()) {
-                return;
-            }
-            ptyColumns = cols;
-            ptyRows = rows;
-            control.send((cols + " " + rows + "\n").getBytes(StandardCharsets.UTF_8));
-            Diagnostics.log(PageActivity.this, "pty-resize:" + cols + "x" + rows);
+            PageActivity.this.resizePty(cols, rows);
         }
 
         /** A keystroke from the page's keyboard, on its way to the PTY. */
@@ -1289,32 +1516,79 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
 
         @JavascriptInterface
         public void onScreen(String text) {
-            screen = text;
-            Diagnostics.log(PageActivity.this, "screen:" + text.length());
-            // A covered page keeps its web view timers running, so it would go on
-            // writing the one file every page shares - and the page in front
-            // would find the previous phase's screen instead of its own.
-            if (!hasWindowFocus()) {
-                return;
-            }
-            File file = screenFile();
-            if (file != null) {
-                try (FileOutputStream out = new FileOutputStream(file)) {
-                    out.write(text.getBytes(StandardCharsets.UTF_8));
-                } catch (IOException unwritable) {
-                    Log.w(TAG, "could not write live output", unwritable);
-                }
-            }
-            // While a command streams, this is four accessibility events a
-            // second, and the stream never goes quiet - which is what UiAutomator
-            // waits for before it taps, so every click then waited out its idle
-            // timeout. The last screen is published once, when the command ends.
-            ui.post(() -> {
-                if (output != null && !commandRunning) {
-                    output.setContentDescription(text);
-                }
-            });
+            publishScreen(text);
         }
+    }
+
+    /**
+     * Publishes the text the terminal is showing, from either surface.
+     *
+     * <p>To {@code live-output.txt} for adb, and to the accessibility tree once
+     * the command has settled. A covered page keeps its renderer running, so it
+     * must not go on writing the one file every page shares - the page in front
+     * would find the previous phase's screen instead of its own.
+     */
+    private void publishScreen(String text) {
+        screen = text;
+        Diagnostics.log(this, "screen:" + text.length());
+        if (!hasWindowFocus()) {
+            return;
+        }
+        File file = screenFile();
+        if (file != null) {
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException unwritable) {
+                Log.w(TAG, "could not write live output", unwritable);
+            }
+        }
+        // While a command streams this arrives several times a second and the
+        // stream never goes quiet - which is what UiAutomator waits for before
+        // it taps, so every click then waited out its idle timeout. The last
+        // screen is published once, when the command ends.
+        ui.post(() -> {
+            if (terminal != null && !commandRunning) {
+                terminal.setAccessibilityText(text);
+            }
+        });
+    }
+
+    /**
+     * The native surface's grid: the same rule the WebView page reports.
+     *
+     * <p>The first report releases a command waiting for a measured terminal;
+     * after that, a grid the running command's PTY does not have is the window
+     * having moved, and the PTY is told so it redraws instead of drawing rows
+     * nobody can see.
+     */
+    private void nativeGrid(int cols, int rows) {
+        if (cols < 20 || rows < 5) {
+            return;
+        }
+        columns = cols;
+        // Qualified: "rows" is also the parameter name here.
+        PageActivity.this.rows = rows;
+        Diagnostics.log(this, "resize:{\"cols\":" + cols + ",\"rows\":" + rows
+                + ",\"frozen\":false}");
+        Runnable ready = pendingSend;
+        if (ready != null) {
+            pendingSend = null;
+            ui.post(ready);
+        }
+        if (commandRunning && (cols != ptyColumns || rows != ptyRows)) {
+            resizePty(cols, rows);
+        }
+    }
+
+    /** Tells Termux the size the pseudo terminal has to take now. */
+    private void resizePty(int cols, int rows) {
+        if (cols < 20 || rows < 5 || !control.connected()) {
+            return;
+        }
+        ptyColumns = cols;
+        ptyRows = rows;
+        control.send((cols + " " + rows + "\n").getBytes(StandardCharsets.UTF_8));
+        Diagnostics.log(this, "pty-resize:" + cols + "x" + rows);
     }
 
     /**

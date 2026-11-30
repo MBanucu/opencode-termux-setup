@@ -190,28 +190,32 @@ without network can use.
 
 Every version the Gradle build uses has one home, `android/gradle/libs.versions.toml`:
 AGP, `compileSdk`/`minSdk`/`targetSdk`, `buildTools`, the Java bytecode level,
-`versionCode`/`versionName`, the two Termux artifacts, JUnit, and the four
-`androidx.test` artifacts. The plugin alias is the only plugin entry; no
-version literals remain in the build files.
+`versionCode`/`versionName`, the two Termux artifacts, the native terminal
+module, JUnit, and the four `androidx.test` artifacts. The plugin alias is the
+only plugin entry; no version literals remain in the build files.
 
-The app APK has exactly two runtime dependencies, both pinned exactly:
+The app APK has exactly three runtime dependencies, all pinned exactly:
 
 | coordinate | packaging | why |
 | --- | --- | --- |
 | `io.github.mbanucu:termux-run-command:0.1.0` | AAR | `TermuxCommand` builds the `RUN_COMMAND` intent |
 | `io.github.mbanucu:termux-result:0.1.0` | JAR | `TermuxResult`/`TermuxResultDispatcher` parse the answer |
+| `io.github.mbanucu:android-accessible-terminal:0.3.0` | AAR | the native `TerminalView` behind `terminal_native` |
 
-They are published from `MBanucu/termux-adb-bridge` tag `v0.1.0` and resolved
-from Maven Central, a host fdroiddata's source scanner knows. The AAR exposes
-the JAR as an `api` dependency, but both are declared in the catalog and the
-app so the pair is visible in one place. `TermuxCommands` keeps this app's
-`script`/`tee` wrapper and its own one-in-flight `PendingIntent` (request code
-0, updated in place) because the library's `TermuxResultReceiver` only calls
-back for a parsed, non-null bundle and cannot express the app's "Termux
-returned no result" fallback. It attaches that `PendingIntent` to a
-library-built intent with `TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single
-line is the seam. `RunCommandReceiver` formats the library's parsed result with
-the same text as before, and `RunCommandResultTest` pins it on a host JVM with
+They are published from `MBanucu/termux-adb-bridge` tag `v0.1.0` and
+`MBanucu/android-accessible-terminal` tag `v0.3.0`, and resolved from Maven
+Central, a host fdroiddata's source scanner knows. The native terminal brings
+no transitive dependencies, is GPL-3.0-or-later like the app, and requires
+`minSdk 24`, which is this app's floor. The first AAR exposes the JAR as an `api`
+dependency, but both are declared in the catalog and the app so the pair is
+visible in one place. `TermuxCommands` keeps this app's `script`/`tee` wrapper
+and its own one-in-flight `PendingIntent` (request code 0, updated in place)
+because the library's `TermuxResultReceiver` only calls back for a parsed,
+non-null bundle and cannot express the app's "Termux returned no result"
+fallback. It attaches that `PendingIntent` to a library-built intent with
+`TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single line is the seam.
+`RunCommandReceiver` formats the library's parsed result with the same text as
+before, and `RunCommandResultTest` pins it on a host JVM with
 `./gradlew testDebugUnitTest` (no device).
 
 The four `androidx.test` libraries are `androidTestImplementation` only and

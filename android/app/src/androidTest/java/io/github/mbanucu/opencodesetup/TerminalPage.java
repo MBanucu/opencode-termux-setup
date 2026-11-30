@@ -32,4 +32,18 @@ final class TerminalPage {
                 .putExtra("screen_file", screenFile)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
+
+    /**
+     * The same page with the native surface instead of xterm.
+     *
+     * <p>A fresh task, not the page already on top: the surface is chosen when
+     * the page builds its terminal, and a reused page keeps the renderer it was
+     * built with. Clearing the task is how a case knows it is reading the
+     * native view rather than the xterm page that a previous case left running.
+     */
+    static Intent nativeOpening(Context context, String screenFile) {
+        return opening(context, screenFile)
+                .putExtra(PageActivity.EXTRA_NATIVE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+    }
 }
