@@ -5,28 +5,32 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
+import io.github.mbanucu.termux.TermuxCommand;
+import io.github.mbanucu.termux.TermuxContract;
+import io.github.mbanucu.termux.TermuxIntentSpec;
+
 /**
- * The one place that builds and sends a Termux RUN_COMMAND.
+ * Sends Termux a RUN_COMMAND built by the published client.
  *
  * <p>Everything goes out on the background {@code app-shell} runner on purpose:
  * a {@code terminal-session} command raises the Termux window, which takes the
  * user out of this app mid-flow. Running in the background keeps this screen in
  * front, and the command's output comes back through {@link RunCommandReceiver}
  * to be printed on the page that sent it.
+ *
+ * <p>What the command runs is this app's: the {@code script}/{@code tee}
+ * wrapper, the loopback ports, the resize watcher and the {@code -lc} text.
+ * Only the intent shape (action, component, extras) comes from
+ * {@link TermuxCommand}.
  */
 final class TermuxCommands {
 
-    static final String TERMUX_PACKAGE = "com.termux";
-    static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
+    static final String TERMUX_PACKAGE = TermuxContract.PACKAGE;
+    static final String PERMISSION = TermuxContract.PERMISSION_RUN_COMMAND;
 
-    static final String ALLOW_EXTERNAL_APPS =
-            "echo 'allow-external-apps=true' >> ~/.termux/termux.properties"
-                    + " && termux-reload-settings";
+    static final String ALLOW_EXTERNAL_APPS = TermuxContract.ALLOW_EXTERNAL_APPS_COMMAND;
 
-    private static final String SERVICE = "com.termux.app.RunCommandService";
-    private static final String ACTION = "com.termux.RUN_COMMAND";
-    private static final String BASH = "/data/data/com.termux/files/usr/bin/bash";
-    private static final String HOME = "/data/data/com.termux/files/home";
+    private static final String HOME = TermuxContract.DEFAULT_HOME;
     /** Where the command writes the pseudo terminal it was given, for the watcher. */
     private static final String TTY_FILE = HOME + "/.opencode-setup/pty";
     private static final String TAG = "OpencodeSetup";
@@ -69,18 +73,23 @@ final class TermuxCommands {
                 new Intent(RunCommandReceiver.ACTION_RESULT).setPackage(context.getPackageName()),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
 
-        Intent intent = new Intent();
-        intent.setClassName(TERMUX_PACKAGE, SERVICE);
-        intent.setAction(ACTION);
-        intent.putExtra("com.termux.RUN_COMMAND_PATH", BASH);
-        intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
-                new String[] {"-lc", wrap(command, port, columns, rows, input, controlPort)});
-        intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", HOME);
-        intent.putExtra("com.termux.RUN_COMMAND_RUNNER", "app-shell");
-        intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
-        intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
-        intent.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", result);
+        Intent intent = TermuxCommand.builder(context)
+                .script(TermuxContract.DEFAULT_BASH)
+                .args("-lc", wrap(command, port, columns, rows, input, controlPort))
+                .workdir(HOME)
+                .runner("app-shell")
+                .background(true)
+                .label(label)
+                .description(description)
+                .build()
+                .build();
+
+        // The library's TermuxResultReceiver calls back only for a parsed,
+        // non-null bundle, so it cannot say "Termux returned no result".  Keep
+        // this app's receiver and its one in-flight PendingIntent (request code
+        // 0, updated in place) as the single documented seam: attach it with
+        // the library's own extra key instead of re-typing the key.
+        intent.putExtra(TermuxIntentSpec.EXTRA_PENDING_INTENT, result);
 
         // RuntimeExceptions are surfaced to the caller, which explains the
         // allow-external-apps setting instead of failing silently.

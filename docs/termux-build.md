@@ -190,26 +190,49 @@ without network can use.
 
 Every version the Gradle build uses has one home, `android/gradle/libs.versions.toml`:
 AGP, `compileSdk`/`minSdk`/`targetSdk`, `buildTools`, the Java bytecode level,
-`versionCode`/`versionName`, and the four `androidx.test` artifacts. The plugin
-alias is the only plugin entry; no version literals remain in the build files.
+`versionCode`/`versionName`, the two Termux artifacts, JUnit, and the four
+`androidx.test` artifacts. The plugin alias is the only plugin entry; no
+version literals remain in the build files.
 
-The app APK has no dependencies. The four `androidx.test` libraries are
-`androidTestImplementation` only. They are locked with Gradle dependency locking:
+The app APK has exactly two runtime dependencies, both pinned exactly:
+
+| coordinate | packaging | why |
+| --- | --- | --- |
+| `io.github.mbanucu:termux-run-command:0.1.0` | AAR | `TermuxCommand` builds the `RUN_COMMAND` intent |
+| `io.github.mbanucu:termux-result:0.1.0` | JAR | `TermuxResult`/`TermuxResultDispatcher` parse the answer |
+
+They are published from `MBanucu/termux-adb-bridge` tag `v0.1.0` and resolved
+from Maven Central, a host fdroiddata's source scanner knows. The AAR exposes
+the JAR as an `api` dependency, but both are declared in the catalog and the
+app so the pair is visible in one place. `TermuxCommands` keeps this app's
+`script`/`tee` wrapper and its own one-in-flight `PendingIntent` (request code
+0, updated in place) because the library's `TermuxResultReceiver` only calls
+back for a parsed, non-null bundle and cannot express the app's "Termux
+returned no result" fallback. It attaches that `PendingIntent` to a
+library-built intent with `TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single
+line is the seam. `RunCommandReceiver` formats the library's parsed result with
+the same text as before, and `RunCommandResultTest` pins it on a host JVM with
+`./gradlew testDebugUnitTest` (no device).
+
+The four `androidx.test` libraries are `androidTestImplementation` only and
+JUnit is `testImplementation` only. The instrumented set is locked with Gradle
+dependency locking:
 
 - `android/app/gradle.lockfile` pins the `debugAndroidTestCompileClasspath` and
-  `debugAndroidTestRuntimeClasspath` module versions, including transitives;
+  `debugAndroidTestRuntimeClasspath` module versions, including transitives and
+  the two app artifacts the test compile classpath sees;
 - `lockMode = STRICT`, so a version bump or a new transitive fails the build
   until the lockfile is regenerated with
   `./gradlew --write-locks assembleDebugAndroidTest`;
-- the release APK is untouched, so F-Droid's `assembleRelease` does not need the
-  lockfile.
+- the release APK resolves the two catalog pins directly and is not locked, so
+  F-Droid's `assembleRelease` does not need the lockfile.
 
 Dependency verification metadata is **not** committed. `--write-verification-metadata`
 records the AGP plugin and its platform-specific build tools, and a file
 generated on Termux records a different platform set from F-Droid's x86_64
 buildserver; a global metadata file would then fail an otherwise-valid F-Droid
 build with checksum errors. The lockfile pins versions portably; checksums of
-the four test artifacts can still be audited locally:
+the app and test artifacts can still be audited locally:
 
 ```bash
 cd android
