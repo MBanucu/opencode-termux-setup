@@ -1,5 +1,7 @@
 # opencode on Termux (Android / aarch64)
 
+![An opencode session in Termux: the prompt "Write a haiku about a phone that codes", the agent's thought block, its answer — "Small screen starts to glow / Logic blooms beneath my thumbs / Phone writes its own code" — and the footer showing Big Pickle Default](docs/images/termux-session.png)
+
 How to install [OpenCode](https://opencode.ai) — the open-source AI coding agent — **natively** inside Termux, with no proot, no glibc-runner and no patchelf shims. Updates arrive through `pkg upgrade` like any other Termux package.
 
 Verified on the device this repo was written on:
@@ -9,7 +11,7 @@ Verified on the device this repo was written on:
 | Platform | Termux on Android 15 (API 35) |
 | Architecture | `aarch64` |
 | Termux prefix | `/data/data/com.termux/files/usr` |
-| Installed | `opencode v2.3.2` (native Bionic, ~209 MB) |
+| Installed | `opencode v2.4.2` (native Bionic, ~209 MB) |
 | Command | `$PREFIX/bin/opencode` |
 
 ## Quick install
