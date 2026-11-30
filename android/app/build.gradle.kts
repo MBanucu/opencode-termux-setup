@@ -49,10 +49,11 @@ android {
     }
 }
 
-// The instrumented dependencies are the only ones in the build, so they are the
-// only configuration worth locking.  The lockfile pins every transitive module
-// that androidTest resolves, which is what makes an offline build use the same
-// set as CI.  It does not touch the release APK, which has no dependencies.
+// The instrumented dependencies are the only ones the test APKs resolve; the
+// app itself adds just the two pinned Termux RUN_COMMAND artifacts.  The
+// lockfile pins every transitive module that androidTest resolves, which is
+// what makes an offline build use the same set as CI.  It does not touch the
+// unit tests or the release APK.
 dependencyLocking {
     lockMode.set(org.gradle.api.artifacts.dsl.LockMode.STRICT)
 }
@@ -64,9 +65,18 @@ configurations.configureEach {
     }
 }
 
-// Test-only, and never packaged: UI Automator and the runner live in the
-// separate androidTest APK.
+// The RUN_COMMAND intent builder and its device-free result parser.  All other
+// Termux strings (permission, package, bash path, home) are this app's own
+// wrapper's; only the intent shape comes from the library.
 dependencies {
+    implementation(libs.termux.run.command)
+    implementation(libs.termux.result)
+
+    // Device-free formatting test for the text written to last-result.txt.
+    testImplementation(libs.junit)
+
+    // Test-only, and never packaged: UI Automator and the runner live in the
+    // separate androidTest APK.
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)

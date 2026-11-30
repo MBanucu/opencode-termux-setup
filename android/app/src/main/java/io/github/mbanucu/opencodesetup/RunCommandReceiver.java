@@ -3,7 +3,6 @@ package io.github.mbanucu.opencodesetup;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
 import android.util.Log;
 
 import java.io.File;
@@ -14,11 +13,17 @@ import java.io.Writer;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 
+import io.github.mbanucu.termux.TermuxResult;
+import io.github.mbanucu.termux.TermuxResultDispatcher;
+
 /**
  * Receives the result bundle Termux sends back for a RUN_COMMAND.
  *
  * <p>Declared in the manifest as not exported: only a PendingIntent created by
  * this app (and filled in by Termux) can deliver here.
+ *
+ * <p>The bundle is read by {@link TermuxResultDispatcher}; the text below is
+ * this app's, because {@code last-result.txt} is part of the adb contract.
  */
 public final class RunCommandReceiver extends BroadcastReceiver {
 
@@ -27,10 +32,11 @@ public final class RunCommandReceiver extends BroadcastReceiver {
     /** Where the last answer is kept so adb can read it without root. */
     static final String RESULT_FILE = "last-result.txt";
 
-    private static final String TAG = "OpencodeSetup";
+    /** Said when the PendingIntent came back without Termux's bundle. */
+    static final String NO_RESULT =
+            "Termux returned no result for this command. Everything runs in its background runner; the Termux notification shows the log.";
 
-    /** Bundle key used by Termux for the result (PLUGIN_RESULT_BUNDLE). */
-    private static final String EXTRA_RESULT_BUNDLE = "result";
+    private static final String TAG = "OpencodeSetup";
 
     interface Listener {
         void onCommandResult(String text);
@@ -51,7 +57,7 @@ public final class RunCommandReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        String text = describe(intent == null ? null : intent.getBundleExtra(EXTRA_RESULT_BUNDLE));
+        String text = describe(intent);
         store(context, text);
         Listener target = listener == null ? null : listener.get();
         if (target == null) {
@@ -77,28 +83,39 @@ public final class RunCommandReceiver extends BroadcastReceiver {
         }
     }
 
-    private static String describe(Bundle result) {
+    static String describe(Intent intent) {
+        return text(TermuxResultDispatcher.parse(intent));
+    }
+
+    /**
+     * The exact text the pages show and {@code last-result.txt} holds.  Kept
+     * free of Android types so {@code RunCommandResultTest} can pin it on a
+     * host JVM; a null result is the missing-bundle case.
+     */
+    static String text(TermuxResult result) {
         if (result == null) {
-            return "Termux returned no result for this command. Everything runs in its background runner; the Termux notification shows the log.";
+            return NO_RESULT;
         }
 
         StringBuilder text = new StringBuilder();
-        String message = PtyText.plain(result.getString("errmsg", ""));
+        String message = PtyText.plain(result.errmsg);
         if (!message.isEmpty()) {
             text.append(message).append("\n\n");
         }
-        String stdout = PtyText.plain(result.getString("stdout", ""));
+        String stdout = PtyText.plain(result.stdout);
         if (!stdout.isEmpty()) {
             text.append(stdout).append('\n');
         }
-        String stderr = PtyText.plain(result.getString("stderr", ""));
+        String stderr = PtyText.plain(result.stderr);
         if (!stderr.isEmpty()) {
             text.append(stderr).append('\n');
         }
         if (text.length() == 0) {
             text.append("(no output)");
         }
-        text.append("\nexit code ").append(result.getInt("exitCode", -1));
+        // Termux omits the key when it failed before the shell; the old bundle
+        // read defaulted that to -1 and the text must not change.
+        text.append("\nexit code ").append(result.exitCode == null ? -1 : result.exitCode);
         return text.toString();
     }
 }

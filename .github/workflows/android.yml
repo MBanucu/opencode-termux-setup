@@ -82,6 +82,11 @@ jobs:
       - name: timings pin
         run: bash test/timings-pin-test.sh
 
+      # The RUN_COMMAND action, service and extra keys belong to the library.
+      # This fails if one is re-typed under android/app/src/main.
+      - name: Termux intent shape
+        run: bash test/termux-intent-test.sh
+
   # The sample app is not a Gradle module and has no Gradle task, so the build
   # job cannot cover it. It is the only caller of the vendored Gradle-free tool
   # (third_party/termux-apkbuild), which makes this the job that proves the pin
@@ -169,7 +174,8 @@ jobs:
       #
       # assembleDebugAndroidTest compiles the UI Automator end-to-end tests.  It
       # does not run them: that needs a device or emulator, which is what
-      # test/android-e2e.sh does over adb.
+      # test/android-e2e.sh does over adb.  testDebugUnitTest is device-free and
+      # pins the exact text last-result.txt receives.
       - name: Assemble
         working-directory: android
         run: |
@@ -177,7 +183,7 @@ jobs:
           log="$RUNNER_TEMP/assemble.log"
           for attempt in 1 2 3 4; do
             if ./gradlew --no-daemon --stacktrace --warning-mode all \
-                checkBuildEnv assembleDebug assembleDebugAndroidTest 2>&1 | tee "$log"; then
+                checkBuildEnv assembleDebug assembleDebugAndroidTest testDebugUnitTest 2>&1 | tee "$log"; then
               exit 0
             fi
             echo "::warning::assemble attempt $attempt failed"

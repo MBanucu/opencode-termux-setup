@@ -57,11 +57,15 @@ the latest release.
 
 ## Constraints kept from the reference app
 
-- **No libraries to resolve.** No AndroidX, no networking, no analytics — four
-  small activities plus one `BroadcastReceiver`, so `assembleDebug` needs only the
-  SDK. The terminal is xterm.js 5.5.0 (MIT), vendored under `app/src/main/assets/`
-  with its licence and loaded from `file:///android_asset`; the WebView has
-  network loads blocked and never leaves that asset.
+- **Two pinned libraries, nothing else.** The app resolves
+  `io.github.mbanucu:termux-run-command:0.1.0` (AAR) and
+  `io.github.mbanucu:termux-result:0.1.0` (JAR) from Maven Central, pinned in
+  `gradle/libs.versions.toml`, for the Termux `RUN_COMMAND` intent and its
+  result. No AndroidX, no networking, no analytics — four small activities plus
+  one `BroadcastReceiver`. The terminal is xterm.js 5.5.0 (MIT), vendored under
+  `app/src/main/assets/` with its licence and loaded from
+  `file:///android_asset`; the WebView has network loads blocked and never
+  leaves that asset.
 - **One permission**, `com.termux.permission.RUN_COMMAND`, owned by Termux. It is
   requested at the moment of use, and a denial is explained instead of retried.
 - **`allow-external-apps=true`** must be set in `~/.termux/termux.properties`; if
@@ -186,8 +190,8 @@ app/src/main/java/io/github/mbanucu/opencodesetup/
   UninstallActivity.java  # keep-or-delete page, one command per choice
   AdbCommandActivity.java # the same actions for adb, answers through a file
   Commands.java           # the command strings, defined once
-  TermuxCommands.java     # the single place that builds a RUN_COMMAND intent
-  RunCommandReceiver.java # parses Termux's result bundle
+  TermuxCommands.java     # the wrapper text; sends TermuxCommand's intent
+  RunCommandReceiver.java # formats TermuxResult for the page and last-result.txt
 app/src/main/assets/      # terminal.html and the vendored xterm.js (MIT)
 app/src/main/res/values/  # strings (all user-facing text), theme
 ```
