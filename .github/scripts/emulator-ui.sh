@@ -167,4 +167,36 @@ fi
 e2e_phase "check no system dialog came back"
 clear_system_dialogs
 e2e_phase "run the ui-only instrumentation (per-phase timeout ${INSTRUMENT_TIMEOUT:-600}s)"
-bash test/android-e2e.sh --ui-only --no-record
+# Recording is the default, so this job proves the screenstream path too: the
+# suite itself fails if the run folder is incomplete.
+bash test/android-e2e.sh --ui-only
+
+# A recording that cannot be read is not evidence. Extract every milestone from
+# the run it just wrote and keep the PNGs beside the logs the workflow uploads.
+e2e_phase "check the screenstream run and extract its milestone frames"
+# The suite names the exact folder it recorded into; the newest-directory guess
+# is only for a run that stopped before it could write the file.
+run_dir="$E2E_LOG_DIR/recording-path.txt"
+if [ -s "$run_dir" ]; then
+  run_dir=$(head -n 1 "$run_dir" || true)
+else
+  run_dir=$(ls -dt "$root"/test/recordings/*/ 2>/dev/null | head -n 1 || true)
+  run_dir=${run_dir%/}
+fi
+if [ -z "$run_dir" ] || [ ! -d "$run_dir" ]; then
+  echo "::error::the suite wrote no test/recordings/<run>/ folder" >&2
+  exit 1
+fi
+python3 test/recording-check.py "$run_dir" --require-marks \
+  | tee "$E2E_LOG_DIR/recording-check.txt"
+python3 test/frames.py list "$run_dir" | tee "$E2E_LOG_DIR/milestones.txt"
+python3 test/frames.py extract "$run_dir" --all --out "$E2E_LOG_DIR/frames"
+frame_count=$(find "$E2E_LOG_DIR/frames" -name '*.png' | wc -l)
+if [ "$frame_count" -lt 1 ]; then
+  echo "::error::frames.py extracted no PNGs from $run_dir" >&2
+  exit 1
+fi
+# The same run answers the work/latency question. One frame a second keeps the
+# pass over a ten-minute run short; the analysis, not the frame rate, is checked.
+python3 test/frames.py idle "$run_dir" --fps 1 --min 5 \
+  | tee "$E2E_LOG_DIR/idle.txt"

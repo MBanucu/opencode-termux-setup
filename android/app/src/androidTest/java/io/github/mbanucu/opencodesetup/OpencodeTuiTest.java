@@ -55,8 +55,8 @@ import java.util.regex.Pattern;
  * in Termux and its output comes back over the same stream.
  *
  * <p>The frame to look at is not taken here: the run is recorded, this marks the
- * moment, and {@code test/frames.py extract --names opencode-tui} produces the
- * PNG from that recording.
+ * moment, and {@code test/frames.py extract test/recordings/<run> --names
+ * opencode-tui} produces the PNG from that recording.
  *
  * <p>It also tidies up after itself: the tab this run opens is closed with the
  * leader key ({@code ctrl+x w}) and the TUI is exited ({@code ctrl+x q}), so a
