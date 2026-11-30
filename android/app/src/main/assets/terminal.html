@@ -352,24 +352,34 @@
   // getting a stable snapshot of the page.
   var last = '';
   var lastSize = '';
+  // The tail is measured from the rows the renderer has painted, not from the
+  // buffer. After a reused page is reset, written and re-fitted the buffer holds
+  // the new text a frame before the DOM does: a report taken in that gap says
+  // chars:0 while the screen is not empty. Remembering only the text and the
+  // grid then suppressed the real tail, because neither changed again. The tail
+  // is part of the report, so it has to be part of what tells reports apart.
+  var lastTail = '';
 
-  /** Publishes the screen and the size the PTY has to match, when either moved. */
+  /** Publishes the screen, the grid and the last line, when any of them moved. */
   function publish() {
     // Before the first fit the emulator reports a couple of cells, and a command
     // sent at that width is worse than one sent at the PTY's default.
     var laidOut = term.cols >= 20 && term.rows >= 5;
     var size = term.cols + 'x' + term.rows;
     var text = screenText();
+    var tail = JSON.stringify(tailInfo());
     var sizeChanged = laidOut && size !== lastSize;
-    if (!window.AndroidBridge || (text === last && !sizeChanged)) {
+    if (!window.AndroidBridge
+        || (text === last && !sizeChanged && tail === lastTail)) {
       return;
     }
     last = text;
     if (laidOut) {
       lastSize = size;
     }
+    lastTail = tail;
     window.AndroidBridge.onScreen(text);
-    window.AndroidBridge.onTail(JSON.stringify(tailInfo()));
+    window.AndroidBridge.onTail(tail);
   }
 
   // Four times a second, not per chunk: every update is an accessibility event,

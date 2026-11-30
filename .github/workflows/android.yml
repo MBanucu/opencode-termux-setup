@@ -77,6 +77,12 @@ jobs:
       - name: e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # The terminal page has to publish the tail again after the renderer has
+      # painted, even when the buffer text and the grid did not change. The
+      # script loads terminal.html into a stub DOM and needs no SDK or device.
+      - name: Terminal publish contract
+        run: node test/terminal-publish-test.js
+
       # Timings are the published `test-timings`, pinned in test/requirements.txt;
       # this fails if a copy under test/ or a moved pin comes back.
       - name: timings pin
