@@ -64,6 +64,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # test/frames.py is the "when asked" half of the recording: it reads the
+      # screenstream MP4 with ffmpeg, and this job extracts every milestone so a
+      # green run proves the frame map as well as the suite.
+      - name: ffmpeg for the frame tools
+        run: |
+          command -v ffmpeg >/dev/null || {
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          }
+          ffmpeg -version | head -1
+
       # The script only needs the timing console script, but adb-harness comes
       # from the same pin and is the offline path this repository documents:
       # fill test/.deps once, then install with --no-index.
@@ -192,3 +203,13 @@ jobs:
           name: emulator-ui-instrumentation
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: error
+
+      # The MP4, run.json, frame sidecar and UI files, so a red run can be
+      # opened at the milestone that failed instead of reproducing it.
+      - name: Upload the screenstream run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-ui-recording
+          path: test/recordings
+          if-no-files-found: warn

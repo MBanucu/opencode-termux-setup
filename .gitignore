@@ -3,9 +3,11 @@ test/.timings.db
 test/recordings/
 # The adb watcher's log and pid file belong to the machine, not the repository.
 test/out/
-# The e2e tools' venv, and any wheels cached for an offline install.
+# The e2e tools' venv, the wheels cached for an offline install, and the
+# downloaded screenstream APK.
 test/.venv/
 test/.deps/
+test/.cache/
 android/local.properties
 __pycache__/
 

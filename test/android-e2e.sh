@@ -32,7 +32,11 @@
 # test/.timings.db and the estimate. Without it the tests still pass.
 #
 # Set E2E_LOG_DIR to keep each phase's instrumentation output in that directory
-# (CI uploads it). The recording goes to test/recordings/<run>.mp4.
+# (CI uploads it). The recording goes to test/recordings/<run>/ through
+# screenstream: run.json, screen.mp4, screen.frames.csv and the UI recorder's
+# files, as docs and test/record.py describe. The pinned screenstream APK is
+# downloaded once into test/.cache/ (or named by SCREENSTREAM_APK); --no-record
+# skips the recording and needs neither the APK nor screenstream-client.
 #
 # Set INSTRUMENT_TIMEOUT (seconds, default 600) to bound each
 # `adb shell am instrument -w` call; APK_INSTALL_TIMEOUT (default 180) bounds
@@ -62,7 +66,7 @@ for value in "$INSTRUMENT_TIMEOUT" "$APK_INSTALL_TIMEOUT"; do
     }
 done
 
-# The run is recorded to test/recordings/<run>.mp4 unless --no-record is given.
+# The run is recorded to test/recordings/<run>/ unless --no-record is given.
 record=true
 ui_only=false
 list_only=false
@@ -72,7 +76,7 @@ test_apk=""
 positionals=()
 
 usage() {
-    sed -n '3,35p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,45p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -366,6 +370,8 @@ cleanup() {
     # Also on a failure: the recording is worth more then, not less.
     stop_recording
 }
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap cleanup EXIT
 
 if $timing; then
@@ -430,33 +436,104 @@ run_phase() {
 }
 
 # --- recording ---------------------------------------------------------------
-# One MP4 for the run, in a format a player can stream (H.264 in MP4, remuxed
-# with faststart). Tests mark moments with TestMilestones, which logs the
-# device's monotonic uptime; the recording starts at a known uptime too, so a
-# milestone's second in the video is a subtraction, not a guess. Nothing is
-# extracted from the video during the run - test/frames.py does that on demand.
+# One screenstream run folder, not a raw capture file: the pinned APK records
+# the MP4 and opens the UI recorder, and the run helper writes run.json and the
+# frame sidecar. TestMilestones marks a moment with one ui_marker control call
+# from the instrumentation; the reply's device_ns is the milestone's position,
+# so the only clock is the recording's. Nothing is extracted during the run -
+# test/frames.py does that on demand.
 recording=""
 recording_saved=""
-recording_start_uptime=""
+recording_pid=""
+recording_tmp=""
 milestone_log=""
 milestone_pid=""
 
+# The venv from test/requirements.txt is where screenstream-client lives; a
+# system install is a fine fallback for a machine that already has it.
+record_python() {
+    if [ -x "$root/test/.venv/bin/python" ]; then
+        printf '%s\n' "$root/test/.venv/bin/python"
+    else
+        command -v python3
+    fi
+}
+
 start_recording() {
     $record || return 0
-    adb shell "rm -f /data/local/tmp/suite.mp4" >/dev/null 2>&1 || true
-    recording_start_uptime=$(adb shell cat /proc/uptime | awk '{print $1}')
-    recording=$root/test/recordings/$(date +%s).mp4
-    mkdir -p "$(dirname "$recording")"
-    milestone_log=$(mktemp)
+    local python apk serial
+    python=$(record_python) || {
+        echo "cannot record: no python3" >&2
+        exit 3
+    }
+    if ! "$python" -c 'import screenstream_client.run' >/dev/null 2>&1; then
+        echo "cannot record: screenstream-client is not installed in $python" >&2
+        echo "  python3 -m venv test/.venv" >&2
+        echo "  test/.venv/bin/pip install -r test/requirements.txt" >&2
+        exit 3
+    fi
+    if ! apk=$(bash "$root/test/screenstream-apk.sh"); then
+        echo "cannot record: the pinned screenstream APK is not available" >&2
+        exit 3
+    fi
+
+    recording=$root/test/recordings/$(date +%s)
+    mkdir -p "$recording"
+    if [ -n "${E2E_LOG_DIR:-}" ]; then
+        # The exact folder, not the newest one: CI reads this instead of
+        # guessing, and a failed attempt cannot shadow a later run.
+        printf '%s\n' "$recording" > "$E2E_LOG_DIR/recording-path.txt"
+    fi
+    recording_tmp=$(mktemp -d)
+    milestone_log=$recording_tmp/milestones.log
+
     # A cleared buffer: a milestone from an earlier run would otherwise be read
-    # back as if it belonged to this one.
+    # back as if it belonged to this one. The final merge reads this file after
+    # the tests, not the live stream, so no line is lost at teardown.
     adb logcat -c >/dev/null 2>&1 || true
     adb logcat -s OpencodeSetup:I > "$milestone_log" 2>/dev/null &
     milestone_pid=$!
-    # 720x1560 at 2M keeps the file small enough to pull and share; the suite is
-    # mostly still UI, which is what H.264 spends the least on.
-    adb shell screenrecord --size 720x1560 --bit-rate 2M --time-limit 900 \
-        /data/local/tmp/suite.mp4 >/dev/null 2>&1 &
+
+    serial=$(adb get-serialno 2>/dev/null | tr -d '\r' || true)
+    local serial_args=()
+    if [ -n "$serial" ] && [ "$serial" != unknown ]; then
+        serial_args=(--serial "$serial")
+    fi
+    "$python" "$root/test/record.py" run \
+        --out "$recording" --apk "$apk" "${serial_args[@]}" \
+        --marks-log "$milestone_log" \
+        --ready "$recording_tmp/ready" --stop "$recording_tmp/stop" \
+        >"$recording_tmp/recorder.log" 2>&1 &
+    recording_pid=$!
+
+    # Run.start() installs the pinned APK, grants the projection, waits for the
+    # first frame and opens ui_record. A failure here is a named prerequisite,
+    # not a suite that quietly ran without evidence.
+    for _ in $(seq 1 900); do
+        [ -s "$recording_tmp/ready" ] && break
+        kill -0 "$recording_pid" 2>/dev/null || break
+        sleep 0.2
+    done
+    if [ "$(head -n 1 "$recording_tmp/ready" 2>/dev/null || true)" != ok ]; then
+        tail -20 "$recording_tmp/recorder.log" >&2 || true
+        # SIGINT lets record.py's start() error path put the app-op and the
+        # accessibility settings back; SIGTERM is the fallback.
+        kill -INT "$recording_pid" >/dev/null 2>&1 || true
+        for _ in $(seq 1 50); do
+            kill -0 "$recording_pid" 2>/dev/null || break
+            sleep 0.2
+        done
+        kill -TERM "$recording_pid" >/dev/null 2>&1 || true
+        wait "$recording_pid" >/dev/null 2>&1 || true
+        [ -n "$milestone_pid" ] && kill "$milestone_pid" >/dev/null 2>&1 || true
+        [ -n "$milestone_pid" ] && wait "$milestone_pid" >/dev/null 2>&1 || true
+        milestone_pid=""
+        rm -rf "$recording_tmp"
+        recording_tmp=""
+        recording=""
+        echo "recording did not start; the screenstream prerequisite is above" >&2
+        exit 3
+    fi
     echo "recording to $recording"
 }
 
@@ -465,60 +542,59 @@ stop_recording() {
     local saved=$recording
     recording=""
     recording_saved=$saved
-    adb shell "pkill -INT screenrecord" >/dev/null 2>&1 || true
-    # screenrecord finalises the file when it gets SIGINT; pull as soon as the
-    # process is gone instead of after a guessed pause.
-    for _ in $(seq 1 25); do
-        adb shell "pidof screenrecord" >/dev/null 2>&1 || break
-        sleep 0.2
-    done
-    adb pull /data/local/tmp/suite.mp4 "$saved" >/dev/null 2>&1 || true
-    [ -n "$milestone_pid" ] && kill "$milestone_pid" >/dev/null 2>&1 || true
-    milestone_pid=""
-    python3 - "$saved" "$recording_start_uptime" "$milestone_log" <<'PY'
-import json, os, re, sys
 
-recording, start, log = sys.argv[1], float(sys.argv[2]), sys.argv[3]
-milestones, busies, opened = [], [], {}
-if os.path.isfile(log):
-    for line in open(log, errors="replace"):
-        found = re.search(r"(milestone|busy-start|busy-end):(\S+) uptime:(\d+)", line)
-        if not found:
-            continue
-        kind, name = found.group(1), found.group(2)
-        at = (int(found.group(3)) - start * 1000) / 1000
-        if kind == "milestone":
-            milestones.append({"name": name, "seconds": round(at, 2)})
-        elif kind == "busy-start":
-            opened[name] = at
-        elif name in opened:
-            busies.append({"name": name, "start": round(opened.pop(name), 2),
-                           "end": round(at, 2)})
-sidecar = os.path.splitext(recording)[0] + ".json"
-json.dump({"recording": os.path.basename(recording),
-           "startUptime": start,
-           "milestones": milestones,
-           "busy": busies}, open(sidecar, "w"), indent=2)
-print("  %d milestone(s), %d declared busy span(s) -> %s"
-      % (len(milestones), len(busies), sidecar))
-PY
-    # A faststart MP4 plays while it is still being downloaded, which is the
-    # difference between a streamable file and one that has to arrive first.
-    if command -v ffmpeg >/dev/null 2>&1 && [ -f "$saved" ]; then
-        if ffmpeg -hide_banner -loglevel error -y -i "$saved" -c copy \
-            -movflags +faststart "$saved.stream.mp4" 2>/dev/null; then
-            mv "$saved.stream.mp4" "$saved"
-        fi
+    # The live watcher is only a backstop; the dump below is the log the merge
+    # reads, taken after the tests so a buffered line cannot be lost.
+    [ -n "$milestone_pid" ] && kill "$milestone_pid" >/dev/null 2>&1 || true
+    [ -n "$milestone_pid" ] && wait "$milestone_pid" >/dev/null 2>&1 || true
+    milestone_pid=""
+    if [ -n "$milestone_log" ]; then
+        # Append, do not replace: a long run can rotate its earliest marks out
+        # of the ring buffer, and the live file already holds them. The merge
+        # deduplicates the lines the dump repeats.
+        adb logcat -d -s OpencodeSetup:I >> "$milestone_log" 2>/dev/null || true
     fi
-    # Written as it records, the file plays but cannot be seeked: a fragmented
-    # MP4 carries no index until something closes it. Rewriting it with a real
-    # one takes a fraction of a second and is the only pass after the run.
-    if [ -s "$saved" ] && command -v ffmpeg >/dev/null 2>&1; then
-        if ffmpeg -hide_banner -loglevel error -y -i "$saved" -c copy \
-            -movflags +faststart "$saved.index.mp4" 2>/dev/null; then
-            mv "$saved.index.mp4" "$saved"
+
+    if [ -n "$recording_pid" ]; then
+        : > "$recording_tmp/stop"
+        # Finalising and pulling the MP4 and the UI directory can take minutes
+        # on a phone over wireless adb; give the helper room before escalating.
+        for _ in $(seq 1 900); do
+            kill -0 "$recording_pid" 2>/dev/null || break
+            sleep 0.2
+        done
+        if kill -0 "$recording_pid" 2>/dev/null; then
+            echo "recording is still finalising after 180s; interrupting it" >&2
+            kill -INT "$recording_pid" >/dev/null 2>&1 || true
+            for _ in $(seq 1 50); do
+                kill -0 "$recording_pid" 2>/dev/null || break
+                sleep 0.2
+            done
+            kill -TERM "$recording_pid" >/dev/null 2>&1 || true
+            for _ in $(seq 1 25); do
+                kill -0 "$recording_pid" 2>/dev/null || break
+                sleep 0.2
+            done
+            kill -KILL "$recording_pid" >/dev/null 2>&1 || true
         fi
+        wait "$recording_pid" >/dev/null 2>&1 || true
+        recording_pid=""
     fi
+
+    # A recorder interrupted by the same signal that stopped the suite may have
+    # merged before the logcat dump landed. Merge again: the operation only adds
+    # marks it has not seen, so this is the one that sees the complete log.
+    if [ -f "$saved/run.json" ] && [ -s "$milestone_log" ]; then
+        python3 "$root/test/record.py" merge "$saved/run.json" "$milestone_log" \
+            >/dev/null 2>&1 || true
+    fi
+
+    if [ ! -f "$saved/run.json" ]; then
+        echo "the run folder has no run.json; the recorder said:" >&2
+        tail -20 "$recording_tmp/recorder.log" >&2 || true
+    fi
+    rm -rf "$recording_tmp"
+    recording_tmp=""
     echo "  recording: $saved"
 }
 
@@ -575,6 +651,17 @@ adb shell "pm grant $pkg com.termux.permission.RUN_COMMAND" >/dev/null 2>&1 || t
 
 stop_recording
 
+# A recorded run is only evidence if it is the artifact the docs promise. On a
+# `--only` selection a class may mark nothing, so only the structure is checked.
+if [ -n "$recording_saved" ]; then
+    check_args=()
+    [ -n "$only" ] || check_args+=(--require-marks)
+    if ! python3 "$root/test/recording-check.py" "$recording_saved" "${check_args[@]}"; then
+        echo "the screenstream run is incomplete: $recording_saved" >&2
+        exit 1
+    fi
+fi
+
 echo
 if [ -n "$only" ]; then
     echo "one test passed"
@@ -595,6 +682,7 @@ fi
 
 if [ -n "$recording_saved" ]; then
     echo
-    echo "frames come out of the recording on demand:"
-    echo "  python3 test/frames.py list --milestones ${recording_saved%.mp4}.json"
+    echo "frames come out of the run folder on demand:"
+    echo "  python3 test/frames.py list $recording_saved"
+    echo "  python3 test/frames.py extract $recording_saved --out $recording_saved/frames"
 fi
