@@ -725,8 +725,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             }
 
             @Override
-            public void onScreen(String text) {
-                publishScreen(text);
+            public boolean onScreen(String text) {
+                return publishScreen(text);
             }
 
             @Override
@@ -1216,6 +1216,12 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         Diagnostics.log(this, "result: " + text.replace("\n", " | "));
         stopListening();
         running(false);
+        if (terminal == null) {
+            // A page with no terminal yet - the check page, handed a pending
+            // answer to an earlier run - has no screen this belongs on, and
+            // building one here would print a stale result nothing asked for.
+            return;
+        }
         if (streamed) {
             // The emulator already shows the PTY's own rendering, progress
             // redraws and colours included. Resetting it to the sanitized bundle
@@ -1528,12 +1534,14 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      * must not go on writing the one file every page shares - the page in front
      * would find the previous phase's screen instead of its own.
      */
-    private void publishScreen(String text) {
+    private boolean publishScreen(String text) {
         screen = text;
-        Diagnostics.log(this, "screen:" + text.length());
         if (!hasWindowFocus()) {
-            return;
+            // The native surface keeps the screen dirty until this succeeds, so
+            // a page still animating in publishes once it has the window.
+            return false;
         }
+        Diagnostics.log(this, "screen:" + text.length());
         File file = screenFile();
         if (file != null) {
             try (FileOutputStream out = new FileOutputStream(file)) {
@@ -1551,6 +1559,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                 terminal.setAccessibilityText(text);
             }
         });
+        return true;
     }
 
     /**

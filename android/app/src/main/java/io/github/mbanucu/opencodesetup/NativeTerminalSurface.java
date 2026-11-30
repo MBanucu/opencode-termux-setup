@@ -31,8 +31,12 @@ final class NativeTerminalSurface implements TerminalSurface {
         /** The grid the view can show now, in cells. */
         void onGrid(int cols, int rows);
 
-        /** The whole screen/history, when it changed. */
-        void onScreen(String text);
+        /**
+         * The whole screen/history, when it changed. Returns false when the
+         * page could not take it yet (its window is not focused); the surface
+         * keeps the screen dirty and offers it again on the next tick.
+         */
+        boolean onScreen(String text);
 
         /** An answer to a program's terminal query, on its way to the PTY. */
         void onReply(String bytes);
@@ -117,9 +121,9 @@ final class NativeTerminalSurface implements TerminalSurface {
         generation++;
         view.clear();
         view.append(text);
-        published = view.screenText();
-        dirty = false;
-        host.onScreen(published);
+        published = "";
+        dirty = true;
+        publish();
     }
 
     @Override
@@ -168,12 +172,19 @@ final class NativeTerminalSurface implements TerminalSurface {
         if (closed || !dirty) {
             return;
         }
-        dirty = false;
         String text = view.screenText();
         if (text.equals(published)) {
+            dirty = false;
+            return;
+        }
+        // A page that is still animating in has output before it has window
+        // focus, and the page drops a screen it cannot show yet. Leaving the
+        // surface dirty is what makes the next tick publish the same text once
+        // the focus arrives; clearing it here lost long probe output entirely.
+        if (!host.onScreen(text)) {
             return;
         }
         published = text;
-        host.onScreen(text);
+        dirty = false;
     }
 }
