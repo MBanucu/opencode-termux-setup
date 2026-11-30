@@ -360,7 +360,11 @@ def main():
                        help="show every span, only the work, or only the waits")
 
     args = parser.parse_args()
-    folder, data, video = resolve(args.run, args.milestones, args.recording)
+    # `list` deliberately has no `--recording`: a run folder names its own MP4,
+    # and an old sidecar names `<run>.mp4`. Only the two frame commands accept
+    # an override, so read it defensively rather than requiring it everywhere.
+    recording = getattr(args, "recording", None)
+    folder, data, video = resolve(args.run, args.milestones, recording)
     moments = moments_of(data, folder)
 
     if args.command == "list":
