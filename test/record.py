@@ -19,10 +19,15 @@ is the one the screenstream contract describes:
 
 ``TestMilestones`` in the instrumentation makes one ``ui_marker`` control call
 per milestone and logs the reply's ``device_ns``. Nothing on the host times it.
-After ``Run.stop()`` that log is merged into ``run.json``'s ``marks`` unchanged:
-the picture is at ``device_ns - recording_from_ns``, and ``screen.frames.csv``
-names the exact recorded frame. A ``busy`` window is merged the same way and is
-what ``test/frames.py idle`` uses to tell work from latency.
+If the reply has no clock, the line falls back to the test process's
+``SystemClock.elapsedRealtimeNanos()``, captured before the call, and names the
+source with ``via:test-process``. Both sources are the same device
+elapsed-realtime clock; ``run.json`` records the clock and each mark's source,
+so a fallback is never mistaken for a host time. After ``Run.stop()`` that log
+is merged into ``run.json``'s ``marks`` unchanged: the picture is at
+``device_ns - recording_from_ns``, and ``screen.frames.csv`` names the exact
+recorded frame. A ``busy`` window is merged the same way and is what
+``test/frames.py idle`` uses to tell work from latency.
 
 The APK is pinned by version and SHA-256. ``test/screenstream-apk.sh`` resolves
 it (``SCREENSTREAM_APK`` or a cached download) and this script verifies it again
@@ -50,8 +55,11 @@ VERSION = "0.5.1"
 SHA256 = "93839572e162f6081d6440333793b26576bb2f513bf45bc338583fd4c3efddba"
 
 #: One logcat line from TestMilestones.mark() or TestMilestones.busy().
+#: ``clock`` and ``via`` are optional so a log written before the fallback
+#: existed still merges as a ui_marker mark.
 MARK_LINE = re.compile(
     r"(milestone|busy-start|busy-end):(\S+) device_ns:(\d+)"
+    r"(?: clock:(\S+))?(?: via:(\S+))?"
     r"(?: revision:(\d+))?(?: n:(\d+))?"
 )
 
@@ -93,6 +101,11 @@ def merge(run_json: str | os.PathLike[str], marks_log: str | os.PathLike[str]
     known_busy = {(span.get("name"), span.get("device_ns_start"),
                    span.get("device_ns_end")) for span in busy}
     opened: dict[str, int] = {}
+    # Which device clock produced each mark. Both the control reply and the
+    # test-process fallback are elapsed-realtime nanoseconds; recording the
+    # source makes a fallback visible in run.json instead of silently mixing
+    # clocks.
+    clocks: dict[str, int] = {}
 
     log = Path(marks_log) if marks_log else None
     lines = []
@@ -105,6 +118,9 @@ def merge(run_json: str | os.PathLike[str], marks_log: str | os.PathLike[str]
             continue
         kind, name = found.group(1), found.group(2)
         device_ns = int(found.group(3))
+        clock = found.group(4) or "elapsedRealtimeNanos"
+        via = found.group(5) or "ui_marker"
+        clocks[clock] = clocks.get(clock, 0) + 1
         if kind == "milestone":
             if (name, device_ns) in known:
                 continue
@@ -115,11 +131,14 @@ def merge(run_json: str | os.PathLike[str], marks_log: str | os.PathLike[str]
                 "device_ns": device_ns,
                 "offset_ns": offset,
                 "offset_ms": None if offset is None else offset / 1e6,
-                "revision": int(found.group(4)) if found.group(4) else None,
-                "n": int(found.group(5)) if found.group(5) else None,
+                "revision": int(found.group(6)) if found.group(6) else None,
+                "n": int(found.group(7)) if found.group(7) else None,
                 "source": "ui_marker",
+                "clock": clock,
+                "via": via,
                 "at": None,
-                "note": "instrumentation ui_marker",
+                "note": ("instrumentation ui_marker" if via == "ui_marker"
+                         else "instrumentation fallback (test process clock)"),
                 "frame": None,
             })
         elif kind == "busy-start":
@@ -135,6 +154,8 @@ def merge(run_json: str | os.PathLike[str], marks_log: str | os.PathLike[str]
                 "device_ns_end": device_ns,
                 "start": None if base is None else (start - base) / 1e9,
                 "end": None if base is None else (device_ns - base) / 1e9,
+                "clock": clock,
+                "via": via,
             })
 
     marks.sort(key=lambda mark: (mark.get("offset_ns") is None,
@@ -142,7 +163,14 @@ def merge(run_json: str | os.PathLike[str], marks_log: str | os.PathLike[str]
     busy.sort(key=lambda span: span.get("start") or 0)
     document["marks"] = marks
     document["busy"] = busy
-    document["milestone_source"] = "ui_marker"
+    document["milestone_source"] = "instrumentation"
+    # State the clock plainly: the recording and every mark share the device's
+    # elapsed-realtime nanoseconds. ``fallback_marks`` counts the marks whose
+    # provider reply carried no device_ns.
+    document["mark_clock"] = "elapsedRealtimeNanos"
+    document["fallback_marks"] = sum(
+        1 for mark in marks if mark.get("via") == "test-process")
+    document["mark_clocks"] = clocks
     _write_json(index, document)
     return len(marks), len(busy)
 

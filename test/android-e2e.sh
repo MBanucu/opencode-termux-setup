@@ -105,7 +105,7 @@ fi
 apk=${positionals[0]:-$root/android/app/build/outputs/apk/debug/app-debug.apk}
 test_apk=${positionals[1]:-$root/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk}
 pkg=io.github.mbanucu.opencodesetup
-runner=$pkg.test/androidx.test.runner.AndroidJUnitRunner
+runner=$pkg.test/io.github.mbanucu.opencodesetup.RecordingTestRunner
 timings=""
 timings_db=$root/test/.timings.db
 

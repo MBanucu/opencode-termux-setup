@@ -13,8 +13,11 @@ android {
         versionCode = libs.versions.appVersionCode.get().toInt()
         versionName = libs.versions.appVersionName.get()
         // The instrumented end-to-end tests drive the app through UI Automator,
-        // which is the accessibility event stream, not screenshots.
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // which is the accessibility event stream, not screenshots. The custom
+        // runner connects UiAutomation without suppressing screenstream's
+        // accessibility service, so the background recorder stays on.
+        testInstrumentationRunner =
+            "io.github.mbanucu.opencodesetup.RecordingTestRunner"
     }
 
     buildTypes {

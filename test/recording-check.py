@@ -9,8 +9,11 @@ video player:
   ``recording_from_ns``;
 * the MP4 and its frame sidecar are there, and the sidecar's
   ``recording_from_ns`` is the run's;
-* every milestone has the control reply's ``device_ns`` and an offset that sits
-  inside the recording;
+* every milestone is on the device's elapsed-realtime clock - the control
+  reply's ``device_ns``, or the test process's ``elapsedRealtimeNanos`` when the
+  reply carried none - and has an offset that sits inside the recording;
+  ``mark_clock`` names the clock and ``via`` names the source, so a fallback is
+  explicit rather than a host time in disguise;
 * the UI recorder left ``index.csv`` and ``events.ndjson``, so a failure has the
   tree as well as the pixels.
 
@@ -92,14 +95,23 @@ def main():
         want(bool(marks), "at least one milestone was recorded")
     elif not marks:
         print("  warn   no milestones in this run (an --only selection may mark none)")
+    want(document.get("mark_clock") == "elapsedRealtimeNanos",
+         "mark_clock names the device elapsed-realtime clock")
     duration_ns = None
     if isinstance(document.get("duration_ms"), int):
         duration_ns = document["duration_ms"] * 1_000_000
+    fallbacks = 0
     for mark in marks:
         name = mark.get("name") or "?"
         device_ns = mark.get("device_ns")
         offset = mark.get("offset_ns")
-        want(isinstance(device_ns, int), "milestone %r has the reply's device_ns" % name)
+        via = mark.get("via") or "ui_marker"
+        if via != "ui_marker":
+            fallbacks += 1
+        want(isinstance(device_ns, int),
+             "milestone %r has a device-clock device_ns (%s)" % (name, via))
+        want(mark.get("clock") == "elapsedRealtimeNanos",
+             "milestone %r names the device clock" % name)
         want(isinstance(offset, int) and offset >= 0,
              "milestone %r has an offset into the recording" % name)
         if isinstance(offset, int) and duration_ns is not None:
@@ -108,6 +120,10 @@ def main():
         if isinstance(device_ns, int) and isinstance(base, int):
             want(device_ns >= base,
                  "milestone %r is after recording_from_ns" % name)
+
+    if fallbacks:
+        print("  warn   %d milestone(s) used the test-process clock fallback"
+              % fallbacks)
 
     for name in ("index.csv", "events.ndjson"):
         want((folder / name).is_file(), "%s exists (the UI recorder ran)" % name)
