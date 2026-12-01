@@ -215,6 +215,11 @@ public abstract class SetupFlowTestBase {
     }
 
     private void revealSelector(UiSelector target, String description) throws Exception {
+        // A short shared screen fits without scrolling and exposes no
+        // scrollable node at all; its target is already on screen.
+        if (device.findObject(target) != null) {
+            return;
+        }
         UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
                 .instance(0));
         scroll.setMaxSearchSwipes(10);
