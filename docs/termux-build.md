@@ -177,7 +177,7 @@ wrapper itself refuses a distribution that does not match. The JAR is the one
 
 CI runs both halves:
 
-- `gradle/actions/wrapper-validation@v4` checks the committed wrapper JAR
+- `gradle/actions/wrapper-validation@v6` checks the committed wrapper JAR
   against Gradle's published checksums;
 - `bash tools/check-wrapper.sh --online` checks the URL/hash shape, the JAR
   contents, and compares `distributionSha256Sum` with Gradle's published
