@@ -1,4 +1,4 @@
-# opencode-setup — one-tap installer app
+# opencode-termux-setup — one-tap installer app
 
 A setup companion for [OpenCode](https://opencode.ai) in Termux, built in the same
 shape as [`freebuff-native`](https://github.com/MBanucu/freebuff-native-termux)'s
@@ -53,8 +53,9 @@ tools/termux-build.sh --offline lintDebug assembleDebugAndroidTest
 [`../docs/termux-build.md`](../docs/termux-build.md) records the wrapper
 checksum, the androidTest lockfile and the toolchain (AGP 9.5.2 / Gradle 9.9.2).
 
-The APK is uploaded as the `opencode-setup-debug-apk` artifact, and attached to
-the latest release.
+The debug APK is uploaded as the `opencode-termux-setup-debug-apk` artifact.
+New release assets use `opencode-termux-setup-<version>.apk`; assets already
+published under `opencode-setup-*.apk` keep their names.
 
 ## Constraints kept from the reference app
 

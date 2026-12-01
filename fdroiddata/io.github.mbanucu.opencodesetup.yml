@@ -6,7 +6,7 @@ SourceCode: https://github.com/MBanucu/opencode-termux-setup
 IssueTracker: https://github.com/MBanucu/opencode-termux-setup/issues
 Changelog: https://github.com/MBanucu/opencode-termux-setup/releases
 
-AutoName: opencode-setup
+AutoName: opencode-termux-setup
 Description: |-
   opencode is a coding agent for the terminal. Upstream publishes only glibc and
   musl builds, so on Android the official installer and the npm package both

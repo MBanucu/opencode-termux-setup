@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">opencode-setup</string>
+    <string name="app_name">opencode-termux-setup</string>
     <string name="tagline">Install or remove the OpenCode coding agent in Termux — native build, no proot.</string>
 
     <string name="status_termux_installed">Termux is installed.</string>

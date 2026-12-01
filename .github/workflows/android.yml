@@ -162,13 +162,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: opencode-setup-debug-apk
+          name: opencode-termux-setup-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: opencode-setup-androidtest-apk
+          name: opencode-termux-setup-androidtest-apk
           path: android/app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
 

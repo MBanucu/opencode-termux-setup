@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The setup app is named `opencode-termux-setup` in the launcher, F-Droid
+  metadata, fastlane listing, CI artifacts and docs. The applicationId
+  `io.github.mbanucu.opencodesetup` and already-published release assets are
+  unchanged (#64).
+
 ## [0.4.1] - 2026-12-01
 
 ### Fixed
