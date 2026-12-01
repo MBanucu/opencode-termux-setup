@@ -39,11 +39,11 @@ Repo: https://github.com/MBanucu/opencode-termux-setup.git
 
 Builds:
   # fdroiddata asks for only the version being submitted and for a full commit
-  # hash rather than a tag.  This is the 0.4.0 release commit; the tag
-  # android-v0.4.0 is created on the squash commit that carries the same tree.
+  # hash rather than a tag.  This is the 0.4.0 release commit on main, tagged
+  # android-v0.4.0; it carries the version bump and the 0.4.0 documentation.
   - versionName: 0.4.0
     versionCode: 4
-    commit: ccd884a749dccf9e0cb71cb6284d443fad8171bd
+    commit: 227555423f9a4c4f9d18fe626b9288c506029f8e
     subdir: android
     gradle:
       - yes
