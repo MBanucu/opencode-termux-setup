@@ -6,6 +6,11 @@ off GitHub. [`tools/release-sign.sh`](../tools/release-sign.sh) makes that step
 one command and fails before upload when the APK, the signature or the key is
 wrong.
 
+Publication is gated by the tag: pushing `vX.Y.Z` starts both the `android`
+build and the full aarch64 e2e run for that exact tree, and the release must not
+be created until both are green. The tag can exist before the release; the APK
+becomes public only when the release is created.
+
 ## Before you start
 
 - `gh` is authenticated for `MBanucu/opencode-termux-setup` (`gh auth status`).
@@ -47,25 +52,44 @@ git tag android-vX.Y.Z
 git push origin vX.Y.Z android-vX.Y.Z
 ```
 
-Do not move a tag that has already been published. If the release build is
-wrong, fix it in a new commit and use a new version.
+Do not move a tag that has already been pushed: the Android artifact and the
+e2e run are tied to it. If the release build or the e2e is wrong, fix it in a
+new commit and use a new version.
 
-## 2. Wait for the CI build
+## 2. Wait for the CI build and the full e2e
 
-Pull requests compile the app, but only a tag push produces the release
-artifact. Wait for the run for the new tag:
+The tag push starts two workflows for the new tag: `android.yml`, which uploads
+the release APK, and `e2e-arm64.yml`, which runs `full e2e (arm64)` on the
+phone. Both must be green before anything is downloaded or published. The
+release does not exist yet, so a queued or red e2e still blocks publication:
 
 ```bash
-gh run list --repo MBanucu/opencode-termux-setup --workflow android.yml --limit 5
+tag=vX.Y.Z
+commit=$(git rev-parse "$tag^{commit}")
+gh run list --repo MBanucu/opencode-termux-setup \
+  --workflow android.yml --commit "$commit"
+gh run list --repo MBanucu/opencode-termux-setup \
+  --workflow e2e-arm64.yml --commit "$commit"
 gh run watch <run-id> --repo MBanucu/opencode-termux-setup
 ```
 
-The run must be green. The `build` job uploads the
+The `build` job in the `android` run uploads the
 `opencode-termux-setup-debug-apk` artifact; the `reproducible` job separately
 proves the unsigned release build is byte-identical and does not upload the
 release asset.
 
+The `full e2e (arm64)` job builds both APKs from the same tag on the phone,
+wakes and unlocks the device, and runs the full `ui`, `pty` and real `install`
+groups. It is the only check that proves the aarch64 Bionic install. If the
+runner is offline the job stays queued - never green - so wait for it; the
+`android` run alone is not the gate. If the job is red, stop and cut a new tag
+from a fix; never move the tag or publish that tree. A manual re-run must target
+the tag (`gh workflow run e2e-arm64.yml --ref vX.Y.Z`); a dispatch on `main`
+fails the guard instead of greening the tag.
+
 ## 3. Download the artifact
+
+Only after both runs in step 2 are green:
 
 ```bash
 gh run download <run-id> --repo MBanucu/opencode-termux-setup \
@@ -113,7 +137,10 @@ do not upload it and do not "fix" the expected fingerprint.
 
 ## 5. Create or upload the release
 
-Use the command the script printed. If the release does not exist:
+Create the release only after the `full e2e (arm64)` run for the tag is green.
+The tag is already public; creating the release is what publishes the APK, so
+this is where the pre-publication gate is enforced. Use the command the script
+printed. If the release does not exist:
 
 ```bash
 gh release create vX.Y.Z \
@@ -133,7 +160,9 @@ the printed `gh release upload` command instead.
 The script only adds `--clobber` when `--force` was passed. Do not replace an
 existing asset by hand: re-run the script with `--force` only after confirming
 that the replacement is intentional. The release notes should record the APK
-SHA-256 and the signer fingerprint, as the 0.3.0 and 0.4.x notes do.
+SHA-256 and the signer fingerprint, name the tested commit (the `vX.Y.Z` tag),
+and link the green `full e2e (arm64)` run. The 0.3.0 and 0.4.x notes record the
+hash and fingerprint in the same form.
 
 ## 6. Verify the published asset
 
@@ -183,6 +212,11 @@ project fingerprint.
 
 ## If something goes wrong
 
+- **Red e2e:** do not create the release. Fix the tree on `main`, push a new
+  version tag and wait for its runs; never move the tag or publish the failed
+  tree.
+- **Queued e2e:** the phone runner is offline. The gate has not passed; wait for
+  the runner and do not create the release.
 - **Wrong signer:** stop. Check that `--keystore` and `--alias` point at the
   project key, not a debug or throwaway key. Never regenerate the project key:
   existing installs will refuse the update.
