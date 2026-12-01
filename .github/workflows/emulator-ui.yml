@@ -55,14 +55,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # test/frames.py is the "when asked" half of the recording: it reads the
       # screenstream MP4 with ffmpeg, and this job extracts every milestone so a
@@ -139,7 +139,7 @@ jobs:
           echo "${TERMUX_SHA256}  $RUNNER_TEMP/termux.apk" | sha256sum -c -
 
       - name: Run ui-only instrumentation
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         # The emulator alone may take 1200 s (20 min) to boot. 45 minutes leaves
         # ~25 for the Termux bootstrap, package install, APK installs and three
         # phases, is half the job's 90-minute cap, and sits above the per-call
@@ -204,7 +204,7 @@ jobs:
 
       - name: Upload instrumentation output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: emulator-ui-instrumentation
           path: ${{ runner.temp }}/e2e-logs
@@ -214,7 +214,7 @@ jobs:
       # opened at the milestone that failed instead of reproducing it.
       - name: Upload the screenstream run
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: emulator-ui-recording
           path: test/recordings
