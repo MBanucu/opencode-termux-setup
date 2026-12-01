@@ -8,12 +8,21 @@ When a change needs a tag before consumers can use it, decide and do it in the
 same piece of work: bump the version, make sure CI is green, tag `vX.Y.Z`,
 publish, then verify the published coordinate resolves (the registry URL, the
 release asset, or the package's `--version`) and record the result in the
-release notes or changelog. Do not stop to ask.
+release notes and `CHANGELOG.md`. Do not stop to ask.
 
 The gates that still apply are the mechanical ones: green CI before the tag,
 one issue per pull request, Conventional Commits, no secret in the artifact,
 and no rebuild or restart of this machine's NixOS units (or of the phone's
 services) without a reason.
+
+## Changelog
+
+`CHANGELOG.md` is the source of truth for what changed between releases. On
+the version-bump commit, move the `Unreleased` entries under a new
+`## [X.Y.Z] - YYYY-MM-DD` heading and add its comparison link; do not rewrite a
+section that has already been released. Keep
+`android/fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` as the
+short store summary written from the same entries.
 
 ## Device work
 
