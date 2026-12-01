@@ -1,0 +1,101 @@
+name: fdroid commit guard
+
+# Refs #71.
+#
+# A release pull request names its release-branch commit in Builds.commit so the
+# version-parity check can pass before the squash merge exists.  After the
+# squash and branch deletion that hash is not an ancestor of main.  This
+# workflow checks every Builds.commit and, when one is unreachable, validates
+# the replacement against the android-v<version> tag tree, writes the exact
+# sed command to the job summary, and fails.
+#
+# It deliberately does not open a pull request.  A PR opened with the workflow
+# GITHUB_TOKEN does not trigger pull_request workflows, so its required checks
+# never report and branch protection blocks it.  A PR path would need a
+# fine-grained PAT or a GitHub App token, which this repository does not have.
+# The validated one-line fix keeps the guard honest and leaves the PR to a
+# maintainer who can trigger CI normally.
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Daily, after the usual release window.
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+# The guard only reads history and tags; it never pushes or opens a PR.
+permissions:
+  contents: read
+
+concurrency:
+  group: fdroid-commit-guard
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: F-Droid commit guard
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the full history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # fetch-depth: 0 includes branches and tags, but name origin/main
+      # explicitly so push, schedule and dispatch all use the same ref.
+      - name: Fetch main and tags
+        run: |
+          git fetch --prune --quiet origin \
+            '+refs/heads/main:refs/remotes/origin/main' \
+            '+refs/tags/*:refs/tags/*'
+
+      - name: Test the guard script
+        run: bash test/fdroid-commit-guard-test.sh
+
+      - name: Check every Builds.commit
+        id: check
+        run: |
+          set +e
+          output=$(bash tools/check-fdroid-commit.sh --ref origin/main 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          {
+            echo "### F-Droid commit guard"
+            echo
+            echo '```'
+            printf '%s\n' "$output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$status" in
+            0) echo "unreachable=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "unreachable=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+      # --fix --dry-run compares android-v<version>^{tree} with origin/main^{tree}
+      # and prints the sed command without writing the recipe.  If the tag is
+      # missing or the trees differ, this step fails and no fix is printed.
+      - name: Validate the one-line fix
+        if: steps.check.outputs.unreachable == 'true'
+        run: |
+          set -o pipefail
+          bash tools/check-fdroid-commit.sh --fix --dry-run --ref origin/main \
+            | tee "$RUNNER_TEMP/fix.txt"
+          {
+            echo
+            echo "Validated fix:"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/fix.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail with the validated fix
+        if: success() && steps.check.outputs.unreachable == 'true'
+        run: |
+          echo "::error::The F-Droid recipe names a commit that is not reachable from main. Apply the validated one-line fix from the job summary and rerun this workflow."
+          cat "$RUNNER_TEMP/fix.txt"
+          exit 1

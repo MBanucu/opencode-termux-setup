@@ -110,6 +110,44 @@ in [freebuff-native](https://github.com/MBanucu/freebuff-native-termux):
 - `commit:` must be a tag that exists and builds. Ours is `android-v0.1.0`; check
   with `git ls-remote --tags` before submitting.
 
+## Keeping `Builds.commit` reachable from `main` (issue #71)
+
+A release pull request names the release-branch commit in `Builds.commit` so the
+version-parity check can pass before the squash merge exists. The squash commit
+has the same tree, but the branch commit is not an ancestor of `main`, and the
+deleted branch leaves the recipe pointing at a commit that only the release tag
+still references.
+
+`tools/check-fdroid-commit.sh` reads every `commit:` under `Builds:` and checks
+it with `git merge-base --is-ancestor <hash> origin/main`:
+
+```bash
+tools/check-fdroid-commit.sh
+tools/check-fdroid-commit.sh --ref origin/main --porcelain
+```
+
+It prints the version and offending hash and exits non-zero. `--fix` repoints
+the entry at the ref commit only after checking that
+`android-v<version>^{tree}` equals the ref tree; `--fix --dry-run` performs the
+same check and prints the exact `sed` command without writing. If the tag is
+missing or the trees differ, it writes nothing and fails instead of guessing.
+
+`.github/workflows/fdroid-commit-guard.yml` runs this on every push to `main`,
+daily, and by manual dispatch. When a commit is unreachable it validates the
+replacement, puts the one-line `sed` command in the job summary, and fails the
+job. It does not open the follow-up pull request itself: a PR opened with the
+workflow `GITHUB_TOKEN` does not trigger `pull_request` workflows, so its
+required checks never report and branch protection would block it. A maintainer
+applies the printed one-line fix on a normal branch and opens the PR, which
+triggers CI normally. Making that step automatic would require a fine-grained
+PAT or a GitHub App token that is allowed to trigger workflows; neither is
+configured here.
+
+The guard is intentionally conservative: if `main` has moved past the tagged
+release commit, the tree comparison fails and the job reports the mismatch.
+Apply the guard's one-line fix immediately after a release, before unrelated
+changes move `main`.
+
 ## Before clicking submit
 
 - `versionName`/`versionCode` in `android/gradle/libs.versions.toml` must equal the
@@ -131,5 +169,9 @@ in [freebuff-native](https://github.com/MBanucu/freebuff-native-termux):
 - A new release is: bump the version in `android/gradle/libs.versions.toml`, add
   `changelogs/<versionCode>.txt`, tag `android-v<versionName>`, then bump
   `Builds`, `CurrentVersion` and `CurrentVersionCode` in the YAML.
+- After the squash merge, `fdroid-commit-guard` checks the recipe. If it fails,
+  apply the one-line `sed` from its job summary and open the follow-up PR; the
+  guard has already proved that `main` has the tagged release tree. See
+  [Keeping `Builds.commit` reachable from `main`](#keeping-buildscommit-reachable-from-main-issue-71).
 - Update checks stay manual because this repository also tags the installer and
   APK releases, which an automatic check would mistake for app versions.
