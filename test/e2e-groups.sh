@@ -40,6 +40,7 @@ E2E_PTY_CLASSES=(
     io.github.mbanucu.opencodesetup.PtySizeTest
     io.github.mbanucu.opencodesetup.PtyRenderingTest
     io.github.mbanucu.opencodesetup.PtyResizeTest
+    io.github.mbanucu.opencodesetup.NativeTerminalTest
 )
 
 # Full suite only: this is the group a hosted x86_64 emulator cannot run.

@@ -246,10 +246,12 @@ The packaging work belongs to [bd-loser/opencode-bionic](https://github.com/bd-l
 The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
-`io.github.mbanucu:android-accessible-terminal` (0.2.0 is the first release there).
-The app does not link it yet: [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
-is the plan for replacing the xterm.js page with it. When it does, that repository
-at the pinned version is the corresponding source for the library.
+`io.github.mbanucu:android-accessible-terminal` (0.3.0 is the pinned release).
+The app links it behind the default-off `terminal_native` flag on the read-only
+command pages; xterm.js remains the default and still renders the interactive
+opencode page. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
+is the plan for the remaining phases. That repository at the pinned version is
+the corresponding source for the library.
 
 ## Licence
 

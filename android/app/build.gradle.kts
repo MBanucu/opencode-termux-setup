@@ -53,10 +53,10 @@ android {
 }
 
 // The instrumented dependencies are the only ones the test APKs resolve; the
-// app itself adds just the two pinned Termux RUN_COMMAND artifacts.  The
-// lockfile pins every transitive module that androidTest resolves, which is
-// what makes an offline build use the same set as CI.  It does not touch the
-// unit tests or the release APK.
+// app itself adds the two pinned Termux RUN_COMMAND artifacts and the native
+// terminal module.  The lockfile pins every module that androidTest resolves,
+// which is what makes an offline build use the same set as CI.  It does not
+// touch the unit tests or the release APK.
 dependencyLocking {
     lockMode.set(org.gradle.api.artifacts.dsl.LockMode.STRICT)
 }
@@ -74,6 +74,11 @@ configurations.configureEach {
 dependencies {
     implementation(libs.termux.run.command)
     implementation(libs.termux.result)
+
+    // The native terminal for the read-only pages, behind terminal_native.
+    // GPL-3.0-or-later, like this app; it brings no transitive dependencies and
+    // is only linked into the APK, never loaded from the network.
+    implementation(libs.android.accessible.terminal)
 
     // Device-free formatting test for the text written to last-result.txt.
     testImplementation(libs.junit)

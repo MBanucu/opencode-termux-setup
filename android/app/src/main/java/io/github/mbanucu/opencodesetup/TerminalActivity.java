@@ -95,7 +95,21 @@ public final class TerminalActivity extends PageActivity {
         page.putExtra(EXTRA_TITLE, title);
         page.putExtra("terminal_font", fontPx);
         page.putExtra("terminal_input", input);
+        // The page that offers the command decides which renderer it gets. Putting
+        // the flag on InstallActivity, CheckActivity or UninstallActivity is how
+        // the same read-only flow is exercised on the native surface without a
+        // second set of activities.
+        page.putExtra(PageActivity.EXTRA_NATIVE, nativeRequested(from));
         from.startActivity(page);
+    }
+
+    /** True when the activity that starts this page asked for the native surface. */
+    private static boolean nativeRequested(Context from) {
+        if (!(from instanceof android.app.Activity)) {
+            return false;
+        }
+        Intent opener = ((android.app.Activity) from).getIntent();
+        return opener != null && opener.getBooleanExtra(PageActivity.EXTRA_NATIVE, false);
     }
 
     /**
