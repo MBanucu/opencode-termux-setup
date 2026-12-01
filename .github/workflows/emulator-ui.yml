@@ -181,26 +181,33 @@ jobs:
           }
           echo "== phase markers =="
           cat "$dir/phase.log"
+          # Check every log even after one is missing. A failed terminal phase
+          # must still report its own failed summary when the denial phase did
+          # not run; stopping at the first missing file made that failure look
+          # like a second, unrelated one.
+          status=0
           for file in setup-ui.log terminal.log denial.log; do
             [ -s "$dir/$file" ] || {
-              echo "::error::$file is missing: that phase did not run"; exit 1;
+              echo "::error::$file is missing: that phase did not run"
+              status=1
+              continue
             }
-          done
-          # The exact counts live in test/android-e2e.sh next to the group
-          # lists, and that script fails a phase whose count differs. Do not
-          # repeat the numbers here: a hardcoded copy goes stale whenever a
-          # test moves between groups.
-          for file in setup-ui.log terminal.log denial.log; do
+            # The exact counts live in test/android-e2e.sh next to the group
+            # lists, and that script fails a phase whose count differs. Do not
+            # repeat the numbers here: a hardcoded copy goes stale whenever a
+            # test moves between groups.
             grep -qE '^OK \([0-9]+ tests?\)$' "$dir/$file" || {
-              echo "::error::$file has no successful test summary"; exit 1;
+              echo "::error::$file has no successful test summary"
+              status=1
             }
           done
           if [ -e "$dir/install.log" ]; then
-            echo "::error::the install phase ran in the ui-only job"; exit 1
+            echo "::error::the install phase ran in the ui-only job"; status=1
           fi
           if grep -R -q 'SetupFlowInstallTest' "$dir"; then
-            echo "::error::an install-dependent test was selected"; exit 1
+            echo "::error::an install-dependent test was selected"; status=1
           fi
+          exit "$status"
 
       - name: Upload instrumentation output
         if: always()
