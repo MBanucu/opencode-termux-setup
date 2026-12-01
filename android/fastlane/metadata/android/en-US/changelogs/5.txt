@@ -1,0 +1,7 @@
+The terminal is unchanged from 0.4.0; this release fixes the test suite that
+proves it.
+
+- The shared PTY cases now expect the native view's CRLF, logical-line,
+  scrollback and grid behaviour instead of xterm's.
+- The 0.4.0 release gate caught those test-only assumptions; no app behaviour
+  changed.

@@ -6,6 +6,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-01
+
+### Fixed
+
+- The shared PTY cases now assert the native view's behaviour: CRLF probes,
+  logical lines that keep every character, scrollback order, and the native
+  grid instead of xterm's tail geometry. The 0.4.0 release gate caught the
+  remaining xterm assumptions; the app itself is unchanged.
+
 ## [0.4.0] - 2026-12-01
 
 ### Changed
@@ -86,7 +95,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.1.0...v0.2.0
