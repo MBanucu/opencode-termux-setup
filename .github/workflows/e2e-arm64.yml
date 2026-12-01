@@ -23,7 +23,7 @@ name: e2e-arm64
 # The runner is a phone or board that is itself the device under test. It needs:
 #   * `uname -m` = aarch64, Termux with allow-external-apps=true;
 #   * adb plus adb-harness from test/requirements.txt in test/.venv (or on PATH);
-#   * JDK 17 and an Android SDK, so `test/local-build.sh` can build both APKs;
+#   * JDK 21 and an Android SDK, so `test/local-build.sh` can build both APKs;
 #   * the `android-arm64` label on the runner.
 #
 # The full suite removes and reinstalls the real aarch64 opencode package. That

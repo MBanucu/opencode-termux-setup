@@ -14,7 +14,7 @@ release; the APK becomes public only when the release is created.
 ## Before you start
 
 - `gh` is authenticated for `MBanucu/opencode-termux-setup` (`gh auth status`).
-- A JDK 17 and Android build-tools are installed, so `apksigner` is on `PATH` or
+- A JDK 21 and Android build-tools are installed, so `apksigner` is on `PATH` or
   under `$ANDROID_HOME/build-tools`.
 - `zip` is installed.
 - The project keystore is available **outside this checkout**, with its alias and

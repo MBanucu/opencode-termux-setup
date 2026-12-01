@@ -124,7 +124,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # Caches ~/.gradle/caches, so a transient 429 from Maven Central has to be
       # survived once rather than on every run.
@@ -211,7 +211,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # Same cache as the build job: both must resolve the same dependencies.
       - uses: gradle/actions/setup-gradle@v6

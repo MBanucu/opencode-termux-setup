@@ -11,7 +11,7 @@
 #   bash test/local-build.sh --ui-only       # ui + pty groups, no installer
 #   bash test/local-build.sh --only <class>[#method]   # one test instead of the suite
 #
-# Needs: JDK 17+, an Android SDK (ANDROID_HOME, ANDROID_SDK_ROOT, ~/android-sdk
+# Needs: JDK 21+, an Android SDK (ANDROID_HOME, ANDROID_SDK_ROOT, ~/android-sdk
 # or /usr/lib/android-sdk), and for the suite adb plus Termux with
 # allow-external-apps=true.
 #

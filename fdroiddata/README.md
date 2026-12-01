@@ -83,7 +83,7 @@ reports `opencode --version` back.
 
 - Source: https://github.com/MBanucu/opencode-termux-setup (GPL-3.0-or-later), subdir `android`
 - Build: `gradle`, wrapper 9.9.2, AGP 9.5.2, build-tools 36.0.0, compileSdk 35,
-  minSdk 24, JDK 17
+  minSdk 24, JDK 21, Java 17 bytecode
   (the wrapper and the distribution SHA-256 live in
   `android/gradle/wrapper/gradle-wrapper.properties`)
 - Three runtime dependencies, pinned exactly: the two Termux RUN_COMMAND
