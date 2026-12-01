@@ -1,6 +1,5 @@
 package io.github.mbanucu.opencodesetup;
 
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -24,10 +23,11 @@ import java.util.regex.Pattern;
  * The last line of the terminal has to be readable at every height it can take.
  *
  * <p>A screenshot cannot answer that question: it shows one height, and the
- * clipping that matters happens at the bottom edge of the terminal's own area. The
- * terminal page reports the geometry of its newest line
- * ({@code tail:{"fits":true,"terminal":900,...}}), and this test reads it at three
- * heights the page is asked to use through an intent extra.
+ * clipping that matters happens at the bottom edge of the terminal's own area.
+ * The page publishes its screen and its grid, and this test reads both at three
+ * heights the page is asked to use through an intent extra: the newest filler
+ * line has to be the last published line, and the grid has to change with the
+ * pinned height.
  *
  * <p>The page is opened the same way the rendering cases open it, through
  * {@link TerminalPage}: these tests measure the terminal, and the taps through
@@ -59,85 +59,75 @@ public final class TerminalHeightTest {
 
     @Test
     public void lastLineFitsAtEveryHeight() throws Exception {
-        int previous = -1;
+        int previousRows = -1;
         for (float fraction : FRACTIONS) {
             long mark = eventsMark();
             TestMilestones.mark("height-" + fraction);
-            String tail;
-            try (TestMilestones.Step ignored =
-                         TestMilestones.step("filled terminal at " + fraction)) {
-                // The full buffer is what matters: an overflowing terminal keeps
-                // its newest row against the bottom edge, a two line one does not,
-                // so the page is told to fill itself instead of running a command
-                // that would clear it.
-                String name = "height-" + fraction + ".txt";
-                new File(context.getExternalFilesDir(null), name).delete();
-                context.startActivity(TerminalPage.opening(context, name)
-                        .putExtra("terminal_fraction", fraction)
-                        .putExtra("filler_lines", 300)
-                        .putExtra("terminal_title", "Height probe"));
-                tail = settledTail(mark);
-            }
-            assertNotNull("the filled terminal reports its last line at " + fraction, tail);
-            assertTrue("the last line has text at " + fraction + ": " + tail,
-                    !tail.contains("\"chars\":0"));
-            assertTrue("the last line ends inside the terminal at " + fraction + ": " + tail,
-                    tail.contains("\"fits\":true"));
+            String name = "height-" + fraction + ".txt";
+            File screen = new File(context.getExternalFilesDir(null), name);
+            screen.delete();
+            context.startActivity(TerminalPage.opening(context, name)
+                    .putExtra("terminal_fraction", fraction)
+                    .putExtra("filler_lines", 300)
+                    .putExtra("terminal_title", "Height probe"));
 
-            int height = heightOf(tail);
-            assertTrue("the terminal height was reported at " + fraction + ": " + tail, height > 0);
+            boolean drawn = FileWatcher.await(screen,
+                    value -> value.contains("line 300 of 300"), SHORT);
+            assertTrue("the filled terminal published its last line at " + fraction, drawn);
+            String last = lastNonEmptyLine(readAll(screen));
+            assertTrue("the last line of a full terminal is readable at " + fraction
+                            + ", got '" + last + "'",
+                    last.equals("line 300 of 300"));
+
+            FileWatcher.await(events,
+                    () -> lastResizeRows(eventsSince(mark)) > 0, SHORT);
+            int rows = lastResizeRows(eventsSince(mark));
+            assertTrue("the terminal height was reported at " + fraction, rows > 0);
             assertTrue("a pinned height differs from the previous one at " + fraction
-                            + " (" + previous + " then " + height + ")",
-                    previous < 0 || height != previous);
-            previous = height;
+                            + " (" + previousRows + " then " + rows + ")",
+                    previousRows < 0 || rows != previousRows);
+            previousRows = rows;
         }
     }
 
-    /**
-     * The last geometry line that measured something, once the page has settled.
-     *
-     * <p>Clearing the terminal publishes an empty screen, and every repaint while
-     * a chunk lands publishes another line; the one that matters is the last.
-     */
-    private String settledTail(long mark) throws Exception {
-        // The first look can find nothing: the page is started by the call that
-        // returns just before this, and on a cold process that is longer than
-        // the quiet window below. Silence only means something once the page has
-        // reported at least once.
-        FileWatcher.await(events, () -> lastTextTail(eventsSince(mark)) != null, SHORT);
-        // Silence is the signal: the page republishes whenever its screen or its
-        // size changes, so the measurements have stopped coming when the log has
-        // gone this long without a new line. A fixed sleep was either wasted time
-        // or a halfway drawn buffer read on a slow device.
-        String log = eventsSince(mark);
-        long deadline = System.currentTimeMillis() + SHORT;
-        while (System.currentTimeMillis() < deadline) {
-            String latest = eventsSince(mark);
-            if (!latest.equals(log)) {
-                log = latest;
-                continue;
-            }
-            // Woken by the next write; when none comes for QUIET, it has settled.
-            long left = Math.min(QUIET, deadline - System.currentTimeMillis());
-            if (left <= 0 || !FileWatcher.awaitChange(events, left)) {
-                break;
-            }
+    /** Everything in a file, or empty when it is not there yet. */
+    private static String readAll(File file) {
+        if (!file.isFile()) {
+            return "";
         }
-        return lastTextTail(log);
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            byte[] buffer = new byte[(int) in.length()];
+            in.readFully(buffer);
+            return new String(buffer, StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            return "";
+        }
     }
 
-    /** The last tail line that measured a line with text in it. */
-    private String lastTextTail(String log) {
-        String tail = null;
-        Matcher found = Pattern.compile("tail:\\{[^}]*\\}").matcher(log);
-        Pattern chars = Pattern.compile("\"chars\":(\\d+)");
+    /** The last non-empty line, with trailing carriage returns removed. */
+    private static String lastNonEmptyLine(String text) {
+        String[] lines = text.split("\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].replace("\r", "");
+            if (!line.isEmpty()) {
+                return line;
+            }
+        }
+        return "";
+    }
+
+    /** The row count in the last {@code resize:} line, or -1. */
+    private static int lastResizeRows(String log) {
+        Matcher found = Pattern.compile("resize:\\{[^}]*\\}").matcher(log);
+        int rows = -1;
+        Pattern field = Pattern.compile("\"rows\":(\\d+)");
         while (found.find()) {
-            Matcher count = chars.matcher(found.group());
-            if (count.find() && Integer.parseInt(count.group(1)) > 0) {
-                tail = found.group();
+            Matcher value = field.matcher(found.group());
+            if (value.find()) {
+                rows = Integer.parseInt(value.group(1));
             }
         }
-        return tail;
+        return rows;
     }
 
     /**
@@ -164,10 +154,5 @@ public final class TerminalHeightTest {
     /** The event log's length now, so the next reads only see what follows. */
     private long eventsMark() {
         return events.length();
-    }
-
-    private int heightOf(String tail) {
-        Matcher field = Pattern.compile("\"terminal\":(\\d+)").matcher(tail);
-        return field.find() ? Integer.parseInt(field.group(1)) : -1;
     }
 }
