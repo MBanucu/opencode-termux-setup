@@ -144,9 +144,7 @@ public final class OpencodeTuiTest {
             tuiOpen = true;
             boolean nativePage = FileWatcher.await(events,
                     () -> since(events, started).contains("terminal:native"), SHORT);
-            assertTrue("the TUI page uses the native surface by default", nativePage);
-            assertFalse("the TUI page fell back to xterm",
-                    since(events, started).contains("terminal:xterm"));
+            assertTrue("the TUI page uses the native surface", nativePage);
             String shown = awaitScreen(screen, text -> visible(text) > 20);
 
             assertFalse("opencode is not installed, so no TUI could be drawn: install it first",

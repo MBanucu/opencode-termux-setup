@@ -75,7 +75,7 @@ dependencies {
     implementation(libs.termux.run.command)
     implementation(libs.termux.result)
 
-    // The native terminal for the read-only pages, behind terminal_native.
+    // The native terminal for every terminal page.
     // GPL-3.0-or-later, like this app; it brings no transitive dependencies and
     // is only linked into the APK, never loaded from the network.
     implementation(libs.android.accessible.terminal)

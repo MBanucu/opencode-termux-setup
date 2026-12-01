@@ -81,7 +81,7 @@ public final class PtyResizeTest {
 
         int[] before;
         try (TestMilestones.Step ignored = TestMilestones.step("command prints its terminal size")) {
-            context.startActivity(TerminalPage.xtermOpening(context, FILE)
+            context.startActivity(TerminalPage.opening(context, FILE)
                     .putExtra("terminal_command", SIZES)
                     .putExtra("terminal_label", "Pty resize")
                     .putExtra("terminal_description", "")

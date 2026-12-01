@@ -297,8 +297,7 @@ public abstract class SetupFlowTestBase {
      * Proof that output arrived while the command was still running.
      *
      * <p>The app logs one {@code stream:<bytes>} line per chunk it hands to the
-     * terminal. That is the only signal that survives the terminal repainting:
-     * UI Automator does not reliably return a WebView node while it repaints.
+     * terminal. That is the only signal that survives the terminal repainting.
      * The log is read from the file the app writes itself, from the position it
      * had before the command started, so a line here cannot come from an earlier
      * run or from the final result - and no shell round trip is spent asking.
@@ -351,10 +350,9 @@ public abstract class SetupFlowTestBase {
             fail("the check did not answer within " + (POLL / 1000) + "s. " + diagnosis());
         }
 
-        // The answer has to end up on the page as well. The terminal node is
-        // empty while the WebView repaints, and empty for good on a page whose
-        // terminal is not accessibility friendly, so the screen file the page
-        // writes from the same text is read when the node says nothing.
+        // The answer has to end up on the page as well. Row text can be
+        // repainting while the command finishes, so the screen file the page
+        // writes from the same text is the evidence when no node says it yet.
         String firstLine = text.trim().split("\n")[0].trim();
         if (!firstLine.isEmpty() && !pageShows(firstLine, SHORT)) {
             fail("Termux answered but the page does not show it: " + diagnosis());
@@ -479,31 +477,17 @@ public abstract class SetupFlowTestBase {
     /**
      * True when the page shows {@code wanted}.
      *
-     * <p>Read from the terminal's accessibility node first. When that node is
-     * empty - it says nothing while the WebView repaints, and nothing at all on
-     * the opencode page, whose terminal is not accessibility friendly - the
-     * page's screen file is the evidence instead. The file is not authoritative
-     * on its own either: a page that is not in front does not write it, while
-     * it still publishes the finished screen to its node.
+     * <p>Row text is read from the accessibility tree first. When no node has
+     * it yet - a repainting page, or the opencode page while its stream is
+     * running - the page's screen file is the evidence. The file is not
+     * authoritative on its own either: a page that is not in front does not
+     * write it, while its rows are still in the tree.
      */
     private boolean pageShows(String wanted, long budget) throws Exception {
-        if (terminalText().contains(wanted)) {
+        if (device.findObject(By.textContains(wanted)) != null) {
             return true;
         }
-        if (awaitFile(liveOutputFile(), value -> value.contains(wanted), budget) != null) {
-            return true;
-        }
-        return terminalText().contains(wanted);
-    }
-
-    /** What the terminal's accessibility node says; empty when it says nothing. */
-    private String terminalText() {
-        UiObject2 terminal = device.findObject(By.clazz("android.webkit.WebView"));
-        if (terminal == null) {
-            return "";
-        }
-        String text = terminal.getContentDescription();
-        return text == null ? "" : text;
+        return awaitFile(liveOutputFile(), value -> value.contains(wanted), budget) != null;
     }
 
     /**

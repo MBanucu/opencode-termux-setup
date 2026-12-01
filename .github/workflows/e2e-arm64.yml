@@ -159,7 +159,7 @@ jobs:
       # not possible: CI signs each run with a different debug keystore, and a
       # mismatched app/test APK pair fails at instrumentation.
       - name: Build the app and test APKs
-        run: bash test/local-build.sh --skip-tests --skip-samples
+        run: bash test/local-build.sh --skip-tests
 
       # Full mode: ui, pty and the real install group. The script fails unless
       # each phase reports its exact test count, so a skipped install group

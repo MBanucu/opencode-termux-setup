@@ -1,9 +1,12 @@
 # A TTY on Android, and why accessibility is a different question
 
-*Research note for `android/` — the setup app that shows Termux output through a
-WebView running xterm.js. Measured on the device this repository was written on:
-XPLORE 2, Android 15 (API 35), aarch64. Every number below comes from the sample
-apps under [`samples/`](../samples/README.md), which can be rebuilt and re-run.*
+*Research note for `android/` — the setup app that now shows Termux output in a
+native terminal view; when these measurements were taken it used a WebView
+running xterm.js. Measured on the device this repository was written on:
+XPLORE 2, Android 15 (API 35), aarch64. Every number below comes from three
+sample apps, now in
+[`MBanucu/android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal),
+which can be rebuilt and re-run.*
 
 ## Short answer
 
@@ -45,9 +48,10 @@ semantics, and which view consumes it decides whether a reader can see anything.
 
 Three sample apps were built without Gradle, installed over adb, and driven
 by an `AccessibilityService` — the same class of consumer as TalkBack. Nothing
-here is inferred from documentation alone. `samples/xterm-a11y` is still in this
-repository; `native-terminal` and `a11y-probe` moved with the view to
-[`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal).
+here is inferred from documentation alone. The sample apps (`native-terminal`,
+`a11y-probe` and the xterm comparison `xterm-a11y`) moved with the view to
+[`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal);
+`xterm-a11y` was retired with the fallback in `0.4.0`.
 
 ### 1. An app can own a PTY, and can resize it itself
 
@@ -435,6 +439,9 @@ scope for a TTY change.
 
 ## Reproduce
 
+The commands below are the ones that produced the measurements; the sample apps
+now live in the view's repository, and `xterm-a11y` only exists in its history.
+
 ```bash
 bash samples/build.sh native-terminal
 bash samples/build.sh a11y-probe
@@ -468,8 +475,8 @@ adb shell "am broadcast -p io.github.mbanucu.samples.a11yprobe \
     --es pkg io.github.mbanucu.samples.nativeterminal --es text 'echo A11Y-TO-TERMUX\n'"
 ```
 
-`samples/README.md` has the per-app detail, including the extra that types
-through the service and the evidence files each app writes.
+The view repository's `samples/README.md` has the per-app detail, including the
+extra that types through the service and the evidence files each app writes.
 
 ## References
 

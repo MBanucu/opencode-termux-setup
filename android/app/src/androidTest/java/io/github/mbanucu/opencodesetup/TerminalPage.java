@@ -19,7 +19,8 @@ import android.content.Intent;
  *
  * <p>The page is reused when it is already on top. A case hands the next probe
  * or height to the page that is already there, so the task is never torn down -
- * which is what used to flash the home screen or Termux between cases.
+ * which is what used to flash the home screen or Termux between cases. A case
+ * that needs a newly built page asks for {@link #freshOpening}.
  */
 final class TerminalPage {
 
@@ -36,23 +37,14 @@ final class TerminalPage {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 
-    /** The same page with the xterm fallback instead of the native surface. */
-    static Intent xtermOpening(Context context, String screenFile) {
-        return opening(context, screenFile)
-                .putExtra(PageActivity.EXTRA_NATIVE, false);
-    }
-
     /**
-     * The same page with the native surface selected explicitly.
+     * The same page in a fresh task, so the terminal is built again.
      *
-     * <p>A fresh task, not the page already on top: the surface is chosen when
-     * the page builds its terminal, and a reused page keeps the renderer it was
-     * built with. Clearing the task is how a case knows it is reading the
-     * native view rather than the xterm page that a previous case left running.
+     * <p>A page already on top keeps its terminal; a case that pins another
+     * height or reads a screen from a newly opened page asks for this.
      */
-    static Intent nativeOpening(Context context, String screenFile) {
+    static Intent freshOpening(Context context, String screenFile) {
         return opening(context, screenFile)
-                .putExtra(PageActivity.EXTRA_NATIVE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 }

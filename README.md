@@ -103,9 +103,9 @@ test/.venv/bin/pip install -r test/requirements.txt
 
 `test/timings-pin-test.sh` checks the pin without a network or a device, so it runs in CI's fast `metadata` job.
 
-`test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. It then builds the sample APKs and runs their checks from the same command, so every suite has one entry; `--skip-samples` leaves them out and `--samples` runs only them. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
+`test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
 
-`samples/build.sh` is a thin wrapper too: the sample's aapt2/javac/d8/package/sign pipeline is `third_party/termux-apkbuild`, vendored verbatim and pinned at v1.2.1 by `VERSION` and `SHA256SUMS`. Re-vendor from a checkout of the tag with `bin/apkbuild-vendor third_party/termux-apkbuild`; `test/test_apkbuild.py` fails if the copy drifts or if a build step grows back into the wrapper. The sample's own conventions — the xterm assets copied in at build time, JNI naming, the output path and the adb watcher — stay in that script.
+The Gradle-free sample apps, their build pipeline and the vendored `termux-apkbuild` tool moved to [`MBanucu/android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal) with the terminal view.
 
 ### Two e2e tiers: hosted UI/pty, self-hosted full setup
 
@@ -239,7 +239,7 @@ dpkg --configure -a
 
 ## Credits
 
-The packaging work belongs to [bd-loser/opencode-bionic](https://github.com/bd-loser/opencode-bionic) (MIT). OpenCode itself is [anomalyco/opencode](https://github.com/anomalyco/opencode) (MIT). The app's terminal is [xterm.js](https://xtermjs.org) 5.5.0 with the fit addon, vendored under `android/app/src/main/assets/xterm/` (MIT). This repo only documents and automates the install for this device.
+The packaging work belongs to [bd-loser/opencode-bionic](https://github.com/bd-loser/opencode-bionic) (MIT). OpenCode itself is [anomalyco/opencode](https://github.com/anomalyco/opencode) (MIT). The app's terminal is [android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal) (GPL-3.0-or-later). This repo only documents and automates the install for this device.
 
 ## Terminal view
 
@@ -247,12 +247,11 @@ The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
 `io.github.mbanucu:android-accessible-terminal` (0.3.2 is the pinned release).
-The app uses it by default: the read-only command pages get its log pane, and
-the interactive opencode page gets its editable prompt, native keyboard/raw-input
-path and bracketed paste. `terminal_native=false` still selects the xterm.js
-fallback, which stays until Phase 4 of the roadmap.
-[`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md) is the plan
-for the remaining phases. That repository at the pinned version is the
+The app uses it for every terminal page: the read-only command pages get its
+log pane, and the interactive opencode page gets its editable prompt, native
+keyboard/raw-input path and bracketed paste. `0.4.0` removed the xterm.js
+fallback. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
+records the migration. That repository at the pinned version is the
 corresponding source for the library.
 
 ## Licence

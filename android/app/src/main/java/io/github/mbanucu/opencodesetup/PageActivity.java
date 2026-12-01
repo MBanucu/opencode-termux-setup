@@ -1,6 +1,5 @@
 package io.github.mbanucu.opencodesetup;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -16,18 +15,12 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -39,11 +32,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * A page of this app: a column of text, a terminal for Termux output and a
@@ -56,13 +46,11 @@ import java.util.regex.Pattern;
  * through {@link RunCommandReceiver} while the page is resumed, and a result that
  * arrives while another page is on top is handed over on the next resume.
  *
- * <p>The terminal is the native {@code TerminalView} by default. A page can
- * still ask for the xterm.js page, bundled in {@code assets/terminal.html},
- * with {@code terminal_native=false}. Either renderer is given the PTY's bytes
- * unchanged, so wrapping, colours, cursor movement and scrollback are the work
- * of the terminal rather than of this file. The interactive opencode page gets
- * the native view's prompt, keys and paste over the same {@link LiveStream}
- * connection.
+ * <p>The terminal is the native {@code TerminalView} from the terminal module.
+ * It is given the PTY's bytes unchanged, so wrapping, colours, cursor movement
+ * and scrollback are the work of the terminal rather than of this file. The
+ * interactive opencode page gets the view's prompt, keys and paste over the
+ * same {@link LiveStream} connection.
  *
  * <p>Nothing here is a dialog: consent, failures and the refusal notice are all
  * part of the page, so there is no overlay to dismiss before reading what
@@ -71,11 +59,6 @@ import java.util.regex.Pattern;
 abstract class PageActivity extends Activity implements RunCommandReceiver.Listener {
 
     private static final int REQUEST_RUN_COMMAND = 7;
-    /** Selects the xterm fallback; the native view is the default. */
-    static final String EXTRA_NATIVE = "terminal_native";
-    /** The emulator's size as published in the tail report. */
-    private static final Pattern COLS = Pattern.compile("\"cols\":(\\d+)");
-    private static final Pattern ROWS = Pattern.compile("\"rows\":(\\d+)");
     private static final String TAG = "OpencodeSetup";
     /** The bytes the footer's keys send, as the terminal they reach expects. */
     private static final byte[] ESC = { 0x1b };
@@ -96,8 +79,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private TextView headerTitle;
     private Button noticeAction;
     private ScrollView page;
-    /** The xterm WebView, when the xterm surface is in use. */
-    private WebView output;
     /** The terminal renderer; null until the page builds its terminal. */
     private TerminalSurface terminal;
     private View terminalFrame;
@@ -115,7 +96,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private boolean keyboardShown;
     /** The tallest this window has been, which is its height without a keyboard. */
     private int tallestHeight;
-    private boolean outputLoaded;
     private boolean fillerDone;
     private boolean fullScreen;
     // What the emulator is actually showing: the PTY is resized to this, so a
@@ -134,7 +114,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     // A command waiting for the terminal to report its size: run as soon as that
     // size arrives, or unconditionally after a few seconds.
     private Runnable pendingSend;
-    private final Deque<String> waitingScripts = new ArrayDeque<>();
     private final List<Button> actionButtons = new ArrayList<>();
     private final List<View> collapseOnRun = new ArrayList<>();
     private final LiveStream liveStream = new LiveStream();
@@ -373,11 +352,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             terminal.close();
             terminal = null;
         }
-        if (output != null) {
-            column.removeView(output);
-            output.destroy();
-            output = null;
-        }
         super.onDestroy();
     }
 
@@ -474,14 +448,10 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     /**
      * The terminal this page prints Termux output into.
      *
-     * <p>By default that is the native {@code TerminalView}. A page launched
-     * with {@code terminal_native=false} gets the xterm.js emulator from the
-     * app's own assets instead, framed like a window in the page. The page
-     * never navigates anywhere and the contents are never fetched from a
-     * network, so the WebView is only a canvas for that asset. Read-only pages
-     * get the native log pane; a page launched with {@code terminal_input=true}
-     * gets its prompt and keys. The frame, progress strip, footer rows and the
-     * transport are the same; only the renderer behind this seam changes.
+     * <p>The native {@code TerminalView} is the only surface. Read-only pages
+     * get its log pane; a page launched with {@code terminal_input=true} gets
+     * its prompt and keys. The frame, progress strip, footer rows and the
+     * transport are the same.
      */
     protected TerminalSurface outputBox() {
         if (terminal == null) {
@@ -495,7 +465,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             // used to spend on shape is a cell the program on the other side of
             // the PTY gets to draw on.
             FrameLayout frame = new FrameLayout(this);
-            terminal = nativeRequested() ? nativeSurface() : xtermSurface();
+            terminal = nativeSurface();
             terminal.setInput(new TerminalSurface.Input() {
                 @Override
                 public void line(String line) {
@@ -512,8 +482,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             frame.setVisibility(View.GONE);
             terminalFrame = frame;
-            Diagnostics.log(this, "terminal:" + (terminal instanceof NativeTerminalSurface
-                    ? "native" : "xterm"));
+            Diagnostics.log(this, "terminal:native");
 
             // A test can pin the height through the intent, so the same terminal
             // can be measured tall and short on one device.
@@ -614,14 +583,10 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                 } else {
                     // A page whose output is only read keeps the rows' height, so
                     // the terminal does not shrink when a command starts. The
-                    // native read-only surface gets a copy-all key in the last
-                    // cell: xterm read-only pages have never had one, and the flag
-                    // must not change the fallback's layout.
+                    // read-only surface gets a copy-all key in the last cell.
                     LinearLayout first = keyRow();
-                    if (terminal instanceof NativeTerminalSurface) {
-                        first.addView(new View(this), keyParams(7f));
-                        first.addView(copyKey(), keyParams(1f));
-                    }
+                    first.addView(new View(this), keyParams(7f));
+                    first.addView(copyKey(), keyParams(1f));
                     keys.addView(first, keyRowParams());
                     keys.addView(keyRow(), keyRowParams());
                 }
@@ -643,85 +608,12 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         return terminal;
     }
 
-    /**
-     * Whether this launch asked for the native surface.
-     *
-     * <p>Both the read-only pages and the interactive opencode page may use it.
-     * The flag only selects a renderer: the view is left read-only unless the
-     * page was also launched with {@code terminal_input=true}, so the native log
-     * pane keeps behaving as it did.
-     */
-    private boolean nativeRequested() {
-        return getIntent() == null
-                || getIntent().getBooleanExtra(EXTRA_NATIVE, true);
-    }
-
-    /** The xterm.js fallback, selected with {@code terminal_native=false}. */
-    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    private TerminalSurface xtermSurface() {
-        WebView web = new WebView(this);
-        web.setId(R.id.output);
-        web.setBackgroundColor(0xFF101418);
-        web.setFocusable(inputEnabled);
-        web.setFocusableInTouchMode(inputEnabled);
-
-        WebSettings settings = web.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setBlockNetworkLoads(true);
-        settings.setAllowContentAccess(false);
-
-        // The only bridge into the page: the emulator's screen text, so a
-        // screen reader and the end-to-end test can read what it shows.
-        web.addJavascriptInterface(new Screen(), "AndroidBridge");
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                outputLoaded = true;
-                while (true) {
-                    String next;
-                    synchronized (waitingScripts) {
-                        next = waitingScripts.pollFirst();
-                    }
-                    if (next == null) {
-                        break;
-                    }
-                    view.evaluateJavascript(next, null);
-                }
-                view.evaluateJavascript("fitNow()", null);
-            }
-        });
-
-        // A page ScrollView would otherwise steal the terminal's own scroll.
-        web.setOnTouchListener((view, event) -> {
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                view.getParent().requestDisallowInterceptTouchEvent(true);
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                view.getParent().requestDisallowInterceptTouchEvent(false);
-            }
-            return false;
-        });
-
-        output = web;
-
-        // The font travels in the URL so it is in place before the terminal
-        // measures its first grid. The PTY is sent that grid, and a font set
-        // after the command starts would leave it drawing to the old width.
-        int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
-        String query = font > 0 ? "?font=" + font : "";
-        if (inputEnabled) {
-            query += (query.isEmpty() ? "?" : "&") + "input=1";
-        }
-        web.loadUrl("file:///android_asset/terminal.html" + query);
-        return new XtermSurface(web);
-    }
-
     /** The native renderer, with the page as its grid/screen/input host. */
     private TerminalSurface nativeSurface() {
         // AAT bases its type on scaledDensity * 9, so a configuration whose
-        // fontScale is fontPx / 9 gives the view the same pixel size xterm gets
-        // from `?font=`. AAT then applies its own 80-column fit on top, which is
-        // why a phone at the 80-column floor keeps the same grid at any size.
+        // fontScale is fontPx / 9 gives the view the requested pixel size.
+        // AAT then applies its own 80-column fit on top, which is why a phone
+        // at the 80-column floor keeps the same grid at any size.
         int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
         Context context = this;
         if (font > 0) {
@@ -751,103 +643,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                 return PageActivity.this.keyboardOpen();
             }
         });
-    }
-
-    /** The xterm WebView, unchanged, behind the terminal seam. */
-    private final class XtermSurface implements TerminalSurface {
-
-        private final WebView web;
-
-        XtermSurface(WebView web) {
-            this.web = web;
-        }
-
-        @Override
-        public View view() {
-            return web;
-        }
-
-        @Override
-        public void write(String chunk) {
-            if (chunk == null || chunk.isEmpty()) {
-                return;
-            }
-            String encoded = Base64.encodeToString(
-                    chunk.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-            script("writeB64('" + encoded + "')");
-        }
-
-        @Override
-        public void reset() {
-            script("resetTerm()");
-        }
-
-        @Override
-        public void waiting(String text) {
-            script("waitingB64('" + Base64.encodeToString(
-                    text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP) + "')");
-        }
-
-        @Override
-        public void fitNow() {
-            script("fitNow()");
-        }
-
-        @Override
-        public void lockFit() {
-            script("lockFit()");
-        }
-
-        @Override
-        public void thawFit() {
-            script("thawFit()");
-        }
-
-        @Override
-        public String screenText() {
-            return screen;
-        }
-
-        @Override
-        public void setAccessibilityText(CharSequence text) {
-            web.setContentDescription(text);
-        }
-
-        @Override
-        public void focusKeyboard() {
-            web.requestFocus();
-            // xterm collects keystrokes in a textarea of its own; focusing the
-            // web view alone leaves the keyboard with no element to type into.
-            script("focusTerm()");
-            InputMethodManager ime =
-                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (ime != null) {
-                ime.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
-            }
-        }
-
-        @Override
-        public void blurKeyboard() {
-            // The IME is anchored to xterm's textarea: hiding the window alone
-            // leaves the keyboard up, because the focused element still asks for
-            // it. Blur it first.
-            script("blurTerm()");
-            web.clearFocus();
-            InputMethodManager ime =
-                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (ime != null) {
-                ime.hideSoftInputFromWindow(web.getWindowToken(), 0);
-            }
-        }
-
-        @Override
-        public boolean keyboardOpen() {
-            return PageActivity.this.keyboardOpen();
-        }
-
-        @Override
-        public void close() {
-        }
     }
 
     /**
@@ -937,8 +732,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         // The native view owns paste on its screen: bracketed paste on the
         // alternate screen, the prompt line otherwise. Its own raw-input path
         // sends the bytes over this page's LiveStream, so the transport is not
-        // duplicated. xterm's textarea path has no surface method, so it keeps
-        // the page's normalised bytes below.
+        // duplicated.
         if (terminal != null && terminal.paste(pasted)) {
             Diagnostics.log(this, "paste:"
                     + pasted.getBytes(StandardCharsets.UTF_8).length);
@@ -1014,9 +808,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             return;
         }
         if (terminal.keyboardOpen()) {
-            // The surface knows how its editor holds the IME: xterm blurs its
-            // hidden textarea, the native view drops focus. Hiding the window
-            // alone is not enough for either while that element is focused.
+            // The view is the editor, so dropping its focus and hiding the
+            // window is what closes the keyboard.
             terminal.blurKeyboard();
             keyboardShown = false;
             Diagnostics.log(this, "keyboard:hide");
@@ -1324,10 +1117,9 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     /**
      * Copies everything the terminal holds.
      *
-     * <p>The xterm page publishes the text it is showing; the native view keeps
-     * 5000 rows of scrollback and returns all of it, so a reader can take home
-     * the part that scrolled off the top. Both are the renderer's own copy
-     * buffer, not a sanitized result bundle.
+     * <p>The native view keeps 5000 rows of scrollback and returns all of it,
+     * so a reader can take home the part that scrolled off the top. It is the
+     * renderer's own copy buffer, not a sanitized result bundle.
      */
     private void copyAll() {
         String text = terminal == null ? screen : terminal.screenText();
@@ -1361,24 +1153,6 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
                 surface.write(chunk);
             }
         });
-    }
-
-    /**
-     * Runs a script in the terminal page. Before the asset has loaded the calls
-     * are queued, so output that arrives early is not lost.
-     */
-    private void script(String javascript) {
-        if (!outputLoaded) {
-            synchronized (waitingScripts) {
-                waitingScripts.add(javascript);
-            }
-            return;
-        }
-        WebView box = output;
-        if (box == null) {
-            return;
-        }
-        box.post(() -> box.evaluateJavascript(javascript, null));
     }
 
     private void reveal() {
@@ -1467,113 +1241,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     /**
-     * Publishes the text the terminal is showing: to the accessibility tree for
-     * a screen reader, and to {@code live-output.txt} for adb.
-     */
-    private final class Screen {
-        /**
-         * Where the emulator's last line ends, so the placement can be checked
-         * without a screenshot: {@code tail:{"fits":true,...}}.
-         */
-        @JavascriptInterface
-        public void onTail(String json) {
-            // Repeated here so whoever reads this line gets the screen and the
-            // grid it was drawn on together; a size change announces itself on
-            // {@link Screen#onResize} the moment it happens.
-            java.util.regex.Matcher cols = COLS.matcher(json);
-            java.util.regex.Matcher rows = ROWS.matcher(json);
-            if (cols.find() && rows.find()) {
-                int reportedColumns = Integer.parseInt(cols.group(1));
-                int reportedRows = Integer.parseInt(rows.group(1));
-                // Before its first fit the emulator reports a couple of cells.
-                // Sending a command at that width is worse than waiting.
-                if (reportedColumns >= 20 && reportedRows >= 5) {
-                    // The first reported size is the one the page keeps: it
-                    // freezes its grid as soon as the command is sent, so a row
-                    // cannot be trimmed out from under a TUI's status bar.
-                    columns = reportedColumns;
-                    // Qualified: "rows" above is the matcher, not the field.
-                    PageActivity.this.rows = reportedRows;
-                }
-            }
-            Runnable ready = pendingSend;
-            if (ready != null) {
-                pendingSend = null;
-                ui.post(ready);
-            }
-            Diagnostics.log(PageActivity.this, "tail:" + json);
-        }
-
-        /**
-         * The grid and the window around it, sent the moment either moves.
-         *
-         * <p>These numbers are what the next command is sized to, so they are
-         * recorded even while a command runs. The page re-fits a frozen grid
-         * before reporting it, so {@code frozen} only says the size belongs to a
-         * running command: a grid the pseudo terminal does not have is the
-         * window having moved, and the PTY is told the same numbers so the
-         * program redraws to fit instead of drawing into rows nobody can see.
-         */
-        @JavascriptInterface
-        public void onResize(String json) {
-            java.util.regex.Matcher cols = COLS.matcher(json);
-            java.util.regex.Matcher rows = ROWS.matcher(json);
-            int reportedColumns = -1;
-            int reportedRows = -1;
-            if (cols.find() && rows.find()) {
-                // The same guard the screen report uses: before its first fit
-                // the emulator is a couple of cells wide, and a command sent at
-                // that width is worse than one sent at the size before it.
-                if (Integer.parseInt(cols.group(1)) >= 20
-                        && Integer.parseInt(rows.group(1)) >= 5) {
-                    reportedColumns = Integer.parseInt(cols.group(1));
-                    reportedRows = Integer.parseInt(rows.group(1));
-                    columns = reportedColumns;
-                    // Qualified: "rows" above is the matcher, not the field.
-                    PageActivity.this.rows = reportedRows;
-                }
-            }
-            Diagnostics.log(PageActivity.this, "resize:" + json);
-            // One rule: a grid the running command's PTY does not have is the
-            // window having moved, and the page has already re-fitted its grid
-            // to match before reporting it.
-            if (reportedColumns < 0 || !json.contains("\"frozen\":true")) {
-                return;
-            }
-            if (commandRunning && (reportedColumns != ptyColumns || reportedRows != ptyRows)) {
-                resizePty(reportedColumns, reportedRows);
-            }
-        }
-
-        /**
-         * Tells Termux the size the pseudo terminal has to take now.
-         *
-         * <p>The PTY was made by {@code script}, so this app cannot reach it; a
-         * watcher on Termux's side does the resize, and the kernel interrupts the
-         * program with SIGWINCH - the same thing a terminal does when its
-         * keyboard opens and the view gets shorter.
-         */
-        private void resizePty(int cols, int rows) {
-            PageActivity.this.resizePty(cols, rows);
-        }
-
-        /** A keystroke from the page's keyboard, on its way to the PTY. */
-        @JavascriptInterface
-        public void onInput(String base64) {
-            byte[] bytes = control(Base64.decode(base64, Base64.NO_WRAP));
-            // Only the size: what a user types into an agent can be private.
-            Diagnostics.log(PageActivity.this, "input:" + bytes.length);
-            liveStream.send(bytes);
-        }
-
-        @JavascriptInterface
-        public void onScreen(String text) {
-            publishScreen(text);
-        }
-    }
-
-    /**
-     * Publishes the text the terminal is showing, from either surface.
+     * Publishes the text the terminal is showing.
      *
      * <p>To {@code live-output.txt} for adb, and to the accessibility tree once
      * the command has settled. A covered page keeps its renderer running, so it
@@ -1609,7 +1277,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     /**
-     * The native surface's grid: the same rule the WebView page reports.
+     * The native surface's grid.
      *
      * <p>The first report releases a command waiting for a measured terminal;
      * after that, a grid the running command's PTY does not have is the window
@@ -1684,8 +1352,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      *
      * <p>The view encodes Ctrl and Alt on a hardware key itself, but a soft
      * keyboard has neither: its letters arrive as plain text. The footer's
-     * armed modifier is applied here, the way xterm's hidden textarea applies
-     * it, and only to a single character. A paste, an arrow sequence or a
+     * armed modifier is applied here, and only to a single character. A paste, an arrow sequence or a
      * submitted line is already a complete string; rewriting its first byte
      * would corrupt it.
      */
@@ -1701,7 +1368,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      *
      * <p>Each modifier is spent on that one key, whether or not it changes it,
      * the way a terminal's own modifier behaves: Ctrl names a control code, and
-     * Alt is the escape prefix xterm sends in front of the key.
+     * Alt is the escape prefix a terminal sends in front of the key.
      */
     private byte[] control(byte[] typed) {
         boolean ctrl = ctrlArmed;
