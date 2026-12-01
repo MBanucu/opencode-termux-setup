@@ -5,10 +5,12 @@ name: android
 # workflow is the compiler: it is what turns "probably builds" into an APK that
 # can be installed on a device.
 #
-# Pull requests run only the fast `metadata` job.  The debug build and the
-# reproducible release build stay on push (including tags) and manual dispatch,
-# so review gets a check in seconds without spending an SDK build.  On a PR a
-# missing `android-v*` tag is a warning (the tag is created with the release);
+# Pull requests run the fast `metadata` job and the `build` job.  The debug
+# build compiles the app and the instrumentation APK before merge, so a Java,
+# resource or Gradle error fails the PR instead of the push to main.  The
+# reproducible release build and the Termux smoke build stay on push (including
+# tags) and manual dispatch: they are release gates, not review gates.  On a PR
+# a missing `android-v*` tag is a warning (the tag is created with the release);
 # on main and on tags the same metadata check is strict.
 
 on:
@@ -23,10 +25,11 @@ on:
       - 'tools/**'
       - 'LICENSE'
       - '.github/workflows/android.yml'
-  # No `paths:` on pull_request: `F-Droid metadata` is the required check for
-  # branch protection, and a workflow skipped by a path filter reports no check
-  # at all, so a docs-only PR would wait forever. The job costs seconds; the push
-  # trigger keeps its filter so main only rebuilds when code or metadata moved.
+  # No `paths:` on pull_request: both `F-Droid metadata` and `build debug apk`
+  # are required checks for branch protection, and a workflow skipped by a path
+  # filter reports no check at all, so a docs-only PR would wait forever.  The
+  # build costs about 1.5 minutes; it is not worth filtering. The push trigger
+  # keeps its filter so main only rebuilds when code or metadata moved.
   pull_request:
 
 permissions:
@@ -38,8 +41,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Runs on every matching event.  This is the check to select as required in
-  # branch protection; it needs no Android SDK, only Python and git tags.
+  # Runs on every matching event.  This is one of the checks to select as
+  # required in branch protection; it needs no Android SDK, only Python and git
+  # tags.
   metadata:
     name: F-Droid metadata
     runs-on: ubuntu-24.04
@@ -75,6 +79,11 @@ jobs:
       - name: e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # `build debug apk` is the compiler for a PR. This fails if an `if:` or a
+      # path filter turns it back into a post-merge-only job.
+      - name: PR build gate
+        run: bash test/ci-pr-build-test.sh
+
       # The baseline capture helper runs instrumentation because run-as cannot
       # start the non-exported page on Android 15. Its argument handling and
       # no-device/missing-capture exits are checked here with a stub adb.
@@ -91,10 +100,12 @@ jobs:
       - name: Termux intent shape
         run: bash test/termux-intent-test.sh
 
+  # Runs on every PR as well: the app must compile before merge.  Do not add an
+  # `if:` or a path filter that can skip it - a skipped required check either
+  # leaves the PR waiting or looks green without compiling anything.
   build:
     name: build debug apk
     needs: metadata
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

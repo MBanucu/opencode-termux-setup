@@ -129,7 +129,7 @@ bash ../test/android-e2e.sh --ui-only --list   # selection without a device
 Expect several minutes for the full suite: it uninstalls and reinstalls the real
 package. `--ui-only` is the only mode a hosted x86_64 emulator can run; it fails
 rather than silently skipping if an install-dependent test is selected, and it
-never calls the installer. CI compiles both APKs on every push
+never calls the installer. CI compiles both APKs on every push and pull request
 (`assembleDebugAndroidTest`) and uploads the test APK, so a test that stops
 compiling cannot land.
 
