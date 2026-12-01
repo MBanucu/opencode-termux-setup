@@ -64,7 +64,7 @@ Required (flags or environment):
 
 Optional:
   --expected-fingerprint FP   signer SHA-256; default is the project key
-  --out PATH                  signed APK; default ./opencode-setup-X.Y.Z.apk
+  --out PATH                  signed APK; default ./opencode-termux-setup-X.Y.Z.apk
   --tag TAG                   release tag; default vX.Y.Z
   --repo OWNER/REPO           GitHub repository; default MBanucu/opencode-termux-setup
   --apksigner PATH            apksigner binary; default PATH or the Android SDK
@@ -324,7 +324,7 @@ version=${version#v}
 if [ -z "$tag" ]; then
     tag="v$version"
 fi
-asset_name="opencode-setup-$version.apk"
+asset_name="opencode-termux-setup-$version.apk"
 if [ -z "$out" ]; then
     out="./$asset_name"
 fi

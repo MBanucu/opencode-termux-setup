@@ -52,23 +52,24 @@ wrong, fix it in a new commit and use a new version.
 
 ## 2. Wait for the CI build
 
-The `android` workflow builds on a push to a tag (it does not run the APK build
-on pull requests). Wait for the run for the new tag:
+Pull requests compile the app, but only a tag push produces the release
+artifact. Wait for the run for the new tag:
 
 ```bash
 gh run list --repo MBanucu/opencode-termux-setup --workflow android.yml --limit 5
 gh run watch <run-id> --repo MBanucu/opencode-termux-setup
 ```
 
-The run must be green. The `build` job uploads the `opencode-setup-debug-apk`
-artifact; the `reproducible` job separately proves the unsigned release build is
-byte-identical and does not upload the release asset.
+The run must be green. The `build` job uploads the
+`opencode-termux-setup-debug-apk` artifact; the `reproducible` job separately
+proves the unsigned release build is byte-identical and does not upload the
+release asset.
 
 ## 3. Download the artifact
 
 ```bash
 gh run download <run-id> --repo MBanucu/opencode-termux-setup \
-  --name opencode-setup-debug-apk --dir "$HOME/releases/ci"
+  --name opencode-termux-setup-debug-apk --dir "$HOME/releases/ci"
 ```
 
 The artifact contains `app-debug.apk`. The APK is signed with CI's throwaway
@@ -90,7 +91,7 @@ export KEYSTORE_PASSWORD KEY_PASSWORD
 tools/release-sign.sh \
   --apk "$HOME/releases/ci/app-debug.apk" \
   --version X.Y.Z \
-  --out "$HOME/releases/opencode-setup-X.Y.Z.apk"
+  --out "$HOME/releases/opencode-termux-setup-X.Y.Z.apk"
 ```
 
 The script:
@@ -116,11 +117,14 @@ Use the command the script printed. If the release does not exist:
 
 ```bash
 gh release create vX.Y.Z \
-  "$HOME/releases/opencode-setup-X.Y.Z.apk#opencode-setup-X.Y.Z.apk" \
+  "$HOME/releases/opencode-termux-setup-X.Y.Z.apk#opencode-termux-setup-X.Y.Z.apk" \
   --repo MBanucu/opencode-termux-setup \
   --title "X.Y.Z — <short title>" \
   --notes-file release-notes.md
 ```
+
+New assets use `opencode-termux-setup-X.Y.Z.apk`; the 0.3.0–0.4.1 assets keep
+their historical `opencode-setup-X.Y.Z.apk` names.
 
 The script prints `--generate-notes`; replace it with `--notes-file` when you
 have curated notes, as previous releases do. If the release already exists, use
@@ -140,10 +144,10 @@ published:
 verify_dir=$(mktemp -d)
 gh release download vX.Y.Z \
   --repo MBanucu/opencode-termux-setup \
-  --pattern opencode-setup-X.Y.Z.apk \
+  --pattern opencode-termux-setup-X.Y.Z.apk \
   --dir "$verify_dir"
-sha256sum "$verify_dir/opencode-setup-X.Y.Z.apk"
-apksigner verify --print-certs "$verify_dir/opencode-setup-X.Y.Z.apk"
+sha256sum "$verify_dir/opencode-termux-setup-X.Y.Z.apk"
+apksigner verify --print-certs "$verify_dir/opencode-termux-setup-X.Y.Z.apk"
 gh release view vX.Y.Z --repo MBanucu/opencode-termux-setup \
   --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
 ```
@@ -171,9 +175,11 @@ project fingerprint.
    bash test/fdroid-metadata-test.sh
    ```
 
-4. Make sure the `android-vX.Y.Z` tag stays reachable after the merge. A squash
-   merge of the release PR must not orphan the commit F-Droid builds; see
-   [#71](https://github.com/MBanucu/opencode-termux-setup/issues/71).
+4. After a squash merge, `Builds.commit` can name a commit that is no longer
+   reachable from `main`. The `fdroid commit guard` workflow checks every
+   `Builds.commit` and reports a validated one-line fix; run
+   `tools/check-fdroid-commit.sh --ref origin/main` locally to check the same
+   thing.
 
 ## If something goes wrong
 
@@ -185,6 +191,6 @@ project fingerprint.
   then includes `--clobber`.
 - **Lost keystore:** restore it from the MEGA backup. Do not create a new key for
   an existing app id.
-- **CI artifact missing:** the `build` job does not run on pull requests. Check
-  that the tag push triggered the workflow and that the run is for the tag, not
-  for an earlier `main` commit.
+- **CI artifact missing:** make sure you are looking at the run for the new tag,
+  not at an earlier `main` or pull-request run. Pull requests compile the app but
+  are not release runs.
