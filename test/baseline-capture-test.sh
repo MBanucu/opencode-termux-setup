@@ -48,7 +48,7 @@ chmod +x "$trap_bin/adb"
 
 echo "the help text names the combination options"
 help=$(PATH="$trap_bin:$PATH" bash "$script" --help 2>&1)
-for option in --fraction --native --label --command --serial --out --list; do
+for option in --fraction --native --label --command --settle --serial --out --list; do
     if printf '%s' "$help" | grep -qF -- "$option"; then
         pass "--help documents $option"
     else
@@ -129,6 +129,11 @@ expect_usage "an empty native value" --native ""
 expect_usage "a label with a path" --label ../escape
 expect_usage "an empty label" --label ""
 expect_usage "a missing fraction value" --fraction
+expect_usage "a non-numeric settle" --settle soon
+expect_usage "a negative settle" --settle -1
+expect_usage "a settle above the cap" --settle 60001
+expect_usage "an empty settle" --settle ""
+expect_usage "a missing settle value" --settle
 expect_usage "an unknown option" --frobnicate
 expect_usage "an empty command" --command ""
 
@@ -198,7 +203,12 @@ case "${1:-}" in
     install) printf 'Success\n' ;;
     shell)
         case "$*" in
-            *"am instrument"*) printf 'OK (1 test)\n' ;;
+            *"am instrument"*)
+                if [ -n "${ADB_SHELL_LOG:-}" ]; then
+                    printf '%s\n' "$*" >>"$ADB_SHELL_LOG"
+                fi
+                printf 'OK (1 test)\n'
+                ;;
         esac
         ;;
     pull)
@@ -279,9 +289,10 @@ fi
 
 echo "four non-empty pulls are the successful path"
 make_stub "$tmp/capture" capture
+: >"$tmp/shell.log"
 set +e
-output=$(PATH="$tmp/capture:$PATH" bash "$script" \
-    --apk "$tmp/app.apk" --test-apk "$tmp/test.apk" \
+output=$(ADB_SHELL_LOG="$tmp/shell.log" PATH="$tmp/capture:$PATH" bash "$script" \
+    --apk "$tmp/app.apk" --test-apk "$tmp/test.apk" --settle 2500 \
     --fraction 0.4 --native true --label fake --out "$tmp/out-capture" 2>&1)
 status=$?
 set -e
@@ -302,6 +313,11 @@ if printf '%s' "$output" | grep -qF 'resize={"cols":80,"rows":29}'; then
     pass "the summary is printed with its resize line"
 else
     fail "the summary was not printed: $output"
+fi
+if grep -qF -- '-e settle 2500' "$tmp/shell.log"; then
+    pass "the settle is forwarded to the instrumentation"
+else
+    fail "the settle was not forwarded: $(cat "$tmp/shell.log")"
 fi
 
 echo
