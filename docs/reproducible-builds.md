@@ -19,10 +19,11 @@ in the source.
 
 Everything else is already deterministic in this project:
 
-- **Three dependencies, pinned exactly.** `termux-run-command:0.1.0`,
-  `termux-result:0.1.0` and `android-accessible-terminal:0.3.2` come from Maven
-  Central by their fixed coordinates, so no range or drift can choose a
-  different byte. (The androidTest APK also has dependencies, pinned by
+- **Four dependencies, pinned exactly.** `termux-setup-framework:0.2.0`,
+  `termux-run-command:0.1.0`, `termux-result:0.1.0` and
+  `android-accessible-terminal:0.3.2` come from Maven Central by their fixed
+  coordinates, so no range or drift can choose a different byte. (The
+  androidTest APK also has dependencies, pinned by
   `android/app/gradle.lockfile`; it never enters the release APK.)
 - **One source set**, no flavours, no splits, no native code.
 - **Pinned toolchain**: Gradle wrapper 9.9.2, AGP 9.5.2, `compileSdk 35`,

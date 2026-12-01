@@ -16,6 +16,8 @@ import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.UiScrollable;
+import androidx.test.uiautomator.UiSelector;
 import androidx.test.uiautomator.Until;
 
 import org.junit.Before;
@@ -177,19 +179,22 @@ public final class NativeTerminalTest {
     }
 
     @Test
-    public void aReadOnlyParentLaunchesTheNativeTerminalPage() throws Exception {
+    public void theSharedHomeLaunchesTheNativeTerminalPage() throws Exception {
         long mark = events.length();
         TestMilestones.mark("native-parent");
-        context.startActivity(new Intent(context, CheckActivity.class)
+        context.startActivity(new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 
-        UiObject2 run = device.wait(Until.findObject(By.text("Run check")), 20_000);
-        assertNotNull("the check page offers to run the check", run);
-        run.click();
+        assertTrue("the shared home starts",
+                device.wait(Until.hasObject(By.text("Termux readiness")), AWAIT));
+        reveal("Open opencode");
+        UiObject2 open = device.wait(Until.findObject(By.text("Open opencode")), AWAIT);
+        assertNotNull("the shared home offers the app's opencode action", open);
+        open.click();
 
         boolean nativePage = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
-        assertTrue("the check page launched its terminal on the native surface", nativePage);
+        assertTrue("the shared home launched its terminal on the native surface", nativePage);
     }
 
     @Test
@@ -369,6 +374,16 @@ public final class NativeTerminalTest {
                         Base64.encodeToString(ptyBytes.getBytes(StandardCharsets.UTF_8),
                                 Base64.NO_WRAP))
                 .putExtra("terminal_title", title));
+    }
+
+    /** Scrolls the shared home until {@code label} is in view. */
+    private void reveal(String label) throws Exception {
+        UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
+                .instance(0));
+        scroll.setMaxSearchSwipes(10);
+        if (!scroll.scrollIntoView(new UiSelector().text(label))) {
+            throw new AssertionError("the shared home never scrolled to \"" + label + "\"");
+        }
     }
 
     /**

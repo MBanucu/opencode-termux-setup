@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  *
  * <p>The page is opened the same way the rendering cases open it, through
  * {@link TerminalPage}: these tests measure the terminal, and the taps through
- * the main and check pages cost seconds without adding evidence. The height and
+ * the shared setup home cost seconds without adding evidence. The height and
  * a filler - so the buffer overflows - travel directly to the page that uses
  * them.
  */

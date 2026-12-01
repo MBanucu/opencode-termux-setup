@@ -33,13 +33,13 @@ bash install.sh
 
 ### Or tap a button (Android app)
 
-`android/` contains **opencode-termux-setup**, a small setup app in the same shape as the one in [freebuff-termux-setup](https://github.com/MBanucu/freebuff-native-termux): it bundles nothing, shows what will be downloaded, and hands the single command above to Termux through `RUN_COMMAND`. Install the APK from [Releases](../../releases/latest), tap **Install opencode**, and its output streams onto that page line by line — under a pseudo terminal, progress bars and colours included — while Termux runs it in the background. **Uninstall opencode** opens a page where you choose whether to keep your credentials, sessions and settings or delete them along with the package and its APT repository. Both actions are pages rather than dialogs, and whichever one you start prints that command's output from Termux on the same page.
+`android/` contains **opencode-termux-setup**, a setup app built on the shared [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework): it bundles nothing, shows what will be downloaded, and hands the single command above to Termux through `RUN_COMMAND`. Install the APK from [Releases](../../releases/latest); the shared home runs a Termux preflight and offers **Install opencode**, **Check setup**, **Uninstall** and **Diagnostics**. Install output streams onto the page line by line — under a pseudo terminal, progress bars and colours included — while Termux runs it in the background, and **Uninstall** opens the framework's page where you choose whether to keep your credentials, sessions and settings or delete them along with the package and its APT repository. The app adds **Open opencode**, which starts the TUI in its native footer-key terminal, and **Open Termux**, which brings Termux itself forward.
 
-It needs Termux's `allow-external-apps=true` in `~/.termux/termux.properties`; if Termux refuses the command, the app copies that line to the clipboard.
+It needs Termux's `allow-external-apps=true` in `~/.termux/termux.properties`; the shared preflight reports Termux, its `RUN_COMMAND` permission and that setting, and explains what to change.
 
 ### Or from adb
 
-Every action the app offers is scriptable, so it can run headless:
+The setup actions are scriptable, so they can run headless:
 
 ```bash
 adb shell am start -n io.github.mbanucu.opencodesetup/.AdbCommandActivity -e command check
@@ -54,8 +54,8 @@ adb shell am start -n io.github.mbanucu.opencodesetup/.AdbCommandActivity \
 `-e command` takes `install`, `uninstall` or `check`; `--ez purge true` makes an
 uninstall delete credentials, sessions and settings instead of keeping them.
 `check` fills `last-result.txt` with Termux's real answer, while install and
-uninstall report that the command was sent - they run visibly in Termux, which
-writes its output to the same file when it finishes.
+uninstall report that the command was sent - they run on Termux's background
+`app-shell` runner, whose result is reported through the app.
 
 ### Building and testing on the device
 
@@ -250,10 +250,10 @@ The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
 `io.github.mbanucu:android-accessible-terminal` (0.3.2 is the pinned release).
-The app uses it for every terminal page: the read-only command pages get its
-log pane, and the interactive opencode page gets its editable prompt, native
-keyboard/raw-input path and bracketed paste. `0.4.0` removed the xterm.js
-fallback. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
+The shared framework and this app both use it: the setup result pages get its
+read-only pane, and the interactive opencode page gets its editable prompt,
+native keyboard/raw-input path and bracketed paste. `0.4.0` removed the
+xterm.js fallback. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
 records the migration. That repository at the pinned version is the
 corresponding source for the library.
 

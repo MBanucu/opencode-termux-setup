@@ -15,7 +15,7 @@ import java.util.Locale;
  * timings behind, the history can be queried with SQL, and the next run can be
  * given an estimate before it starts:
  *
- * <pre>timing: io.github.mbanucu.opencodesetup.SetupFlowTest#eInstall… 45123ms passed</pre>
+ * <pre>timing: io.github.mbanucu.opencodesetup.SetupFlowInstallTest#eInstall… 45123ms passed</pre>
  *
  * <p>Timing through a rule rather than the runner also counts the {@code @Before}
  * work, because the rule starts before the fixture and finishes with the test.

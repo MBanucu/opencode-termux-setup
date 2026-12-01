@@ -45,7 +45,7 @@ android {
     }
 
     // No AndroidX, no networking, no analytics: the whole app is the framework
-    // Activity and a BroadcastReceiver.
+    // Activity, the native terminal page and a BroadcastReceiver.
     lint {
         abortOnError = true
         warningsAsErrors = false
@@ -53,8 +53,9 @@ android {
 }
 
 // The instrumented dependencies are the only ones the test APKs resolve; the
-// app itself adds the two pinned Termux RUN_COMMAND artifacts and the native
-// terminal module.  The lockfile pins every module that androidTest resolves,
+// app itself adds the shared setup framework, the two pinned Termux RUN_COMMAND
+// artifacts and the native terminal module.  The lockfile pins every module
+// that androidTest resolves,
 // which is what makes an offline build use the same set as CI.  It does not
 // touch the unit tests or the release APK.
 dependencyLocking {
@@ -80,8 +81,8 @@ dependencies {
     // is only linked into the APK, never loaded from the network.
     implementation(libs.android.accessible.terminal)
 
-    // The shared setup contract.  The flow and screens stay local until the
-    // framework publishes them; this app only supplies the opencode recipe.
+    // The shared setup framework: preflight, flow, screens and transport.  This
+    // app supplies the opencode recipe and keeps its own native TUI page.
     implementation(libs.termux.setup.framework)
 
     // Device-free formatting test for the text written to last-result.txt.

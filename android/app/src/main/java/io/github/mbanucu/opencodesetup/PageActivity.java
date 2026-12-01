@@ -37,15 +37,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A page of this app: a column of text, a terminal for Termux output and a
- * place for problems.
+ * The opencode terminal page: a column of text, a terminal for Termux output
+ * and a place for problems.
  *
- * <p>Every screen extends it. A page hands a confirmed command to
- * {@link TerminalActivity}, whose page owns the terminal and prints Termux's
- * output there - the install, the removal and the check all report on that one
- * page, and no command raises the Termux window. Results arrive from Termux
- * through {@link RunCommandReceiver} while the page is resumed, and a result that
- * arrives while another page is on top is handed over on the next resume.
+ * <p>The setup screens - home, consent, check, result and uninstall - are the
+ * shared framework's and live in {@link MainActivity}. This app keeps only
+ * {@link TerminalActivity} for the interactive opencode TUI and for the
+ * read-only probes the terminal tests drive. A page prints Termux's output
+ * here, and no command raises the Termux window. Results arrive from Termux
+ * through {@link RunCommandReceiver} while the page is resumed, and a result
+ * that arrives while another page is on top is handed over on the next resume.
  *
  * <p>The terminal is the native {@code TerminalView} from the terminal module.
  * It is given the PTY's bytes unchanged, so wrapping, colours, cursor movement
@@ -148,16 +149,14 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
 
         Diagnostics.log(this, "page:" + getClass().getSimpleName());
 
-        if (!(this instanceof MainActivity)) {
-            // The sub-pages sit on top of the main screen; a visible way back
-            // beats relying on the gesture alone.
-            TextView back = new TextView(this);
-            back.setText(getString(R.string.back) + "  ‹");
-            back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            back.setPadding(0, 0, 0, dp(10));
-            back.setOnClickListener(v -> finish());
-            column.addView(back);
-        }
+        // The terminal sits on top of the shared home page; a visible way back
+        // beats relying on the gesture alone.
+        TextView back = new TextView(this);
+        back.setText(getString(R.string.back) + "  ‹");
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        back.setPadding(0, 0, 0, dp(10));
+        back.setOnClickListener(v -> finish());
+        column.addView(back);
 
         announceReady();
     }
@@ -1057,9 +1056,9 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         stopListening();
         running(false);
         if (terminal == null) {
-            // A page with no terminal yet - the check page, handed a pending
-            // answer to an earlier run - has no screen this belongs on, and
-            // building one here would print a stale result nothing asked for.
+            // A page whose terminal is not built yet - handed a pending answer
+            // to an earlier run - has no screen this belongs on, and building
+            // one here would print a stale result nothing asked for.
             return;
         }
         if (streamed) {

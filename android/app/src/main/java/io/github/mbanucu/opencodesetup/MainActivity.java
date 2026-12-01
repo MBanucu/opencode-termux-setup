@@ -1,103 +1,162 @@
 package io.github.mbanucu.opencodesetup;
 
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.TextView;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+import io.github.mbanucu.termux.setup.SetupActivity;
+import io.github.mbanucu.termux.setup.SetupAgent;
+import io.github.mbanucu.termux.setup.SetupTheme;
 
 /**
- * Setup companion for opencode on Termux.
+ * The opencode setup screen: the shared framework screens plus the two
+ * opencode-specific ways out of the home page.
  *
- * <p>It owns no code that installs anything: it explains the download, opens a
- * page for consent, and sends one command to Termux through RUN_COMMAND. Termux
- * stays in the background. This screen deliberately has no terminal: a confirmed
- * command opens its own page and prints there.
+ * <p>The framework owns the preflight, consent, install, check, result and
+ * uninstall screens. This subclass only supplies the {@link OpenCodeAgent}
+ * recipe and adds "Open opencode" and "Open Termux" to the shared home. The
+ * first keeps the native footer-key terminal as the place the TUI runs; the
+ * second preserves the old shortcut into Termux itself.
  */
-public final class MainActivity extends PageActivity {
+public final class MainActivity extends SetupActivity {
 
-    private TextView status;
-    private TextView permission;
-    private Button grant;
+    private static final String TERMUX_FDROID = "https://f-droid.org/packages/com.termux/";
+
+    @Override
+    protected SetupAgent agent() {
+        return new OpenCodeAgent();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        heading(R.string.app_name);
-        body(R.string.tagline);
-        status = bold(R.string.status_termux_installed);
-        permission = bold(R.string.status_permission_granted);
-        // Asking here means the request lands on a page that explains it, instead
-        // of interrupting the first command halfway through.
-        grant = button(R.string.action_grant, v -> askForTermuxPermission());
-
-        // The one thing the app is for gets the filled button; the rest are
-        // equal-weight actions next to it.
-        primaryButton(R.string.action_install,
-                v -> startActivity(new Intent(this, InstallActivity.class)));
-        button(R.string.action_uninstall,
-                v -> startActivity(new Intent(this, UninstallActivity.class)));
-        button(R.string.action_check, v -> startActivity(new Intent(this, CheckActivity.class)));
-        button(R.string.action_open, v -> openTermux());
-
-        body(R.string.hint);
+        Diagnostics.log(this, "page:MainActivity");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        Diagnostics.log(this, "page:MainActivity ready");
     }
 
-    private void refresh() {
-        boolean installed = isTermuxInstalled();
-        status.setText(installed
-                ? R.string.status_termux_installed
-                : R.string.status_termux_missing);
-        status.setTextColor(installed ? 0xFF2E7D32 : 0xFFB3261E);
-
-        boolean allowed = installed
-                && checkSelfPermission(TermuxCommands.PERMISSION)
-                        == PackageManager.PERMISSION_GRANTED;
-        permission.setText(allowed
-                ? R.string.status_permission_granted
-                : R.string.status_permission_missing);
-        permission.setTextColor(allowed ? 0xFF2E7D32 : 0xFFB3261E);
-        // Without Termux installed there is no permission to hold, and asking
-        // would raise a dialog nothing can satisfy.
-        grant.setVisibility(installed && !allowed ? View.VISIBLE : View.GONE);
+    /**
+     * Adds the app's own home actions after the shared "Check setup" button.
+     *
+     * <p>Framework 0.2.0 has no host-action hook and no app-specific button
+     * slot, so the only supported place to add them is the rendered view. The
+     * override runs for every shared screen; the install and check buttons
+     * together identify home, and the id guards a repeat render from adding the
+     * pair twice. A future framework version with a host-action API can delete
+     * this override.
+     */
+    @Override
+    public void setContentView(View view) {
+        super.setContentView(view);
+        addHomeActions(view);
     }
 
-    private void openTermux() {
-        if (!requireTermux()) {
+    private void addHomeActions(View view) {
+        if (view == null
+                || view.findViewById(R.id.home_open_opencode) != null
+                || view.findViewById(io.github.mbanucu.R.id.setup_install) == null
+                || view.findViewById(io.github.mbanucu.R.id.setup_check) == null) {
             return;
         }
+        View check = view.findViewById(io.github.mbanucu.R.id.setup_check);
+        ViewGroup parent = check.getParent() instanceof LinearLayout
+                ? (LinearLayout) check.getParent() : null;
+        if (parent == null) {
+            return;
+        }
+        int index = parent.indexOfChild(check);
+        if (index < 0) {
+            return;
+        }
+        parent.addView(homeAction(R.id.home_open_opencode,
+                        getString(R.string.check_opencode_action), v -> openOpencode()),
+                index + 1, homeActionParams());
+        parent.addView(homeAction(R.id.home_open_termux,
+                        getString(R.string.action_open), v -> openTermux()),
+                index + 2, homeActionParams());
+    }
+
+    private Button homeAction(int id, String label, View.OnClickListener action) {
+        SetupTheme theme = SetupTheme.from(this);
+        Button button = new Button(this);
+        button.setId(id);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        button.setTextColor(theme.text());
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(theme.surface());
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(Math.max(1, dp(1)), theme.border());
+        button.setBackground(shape);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(16), dp(10), dp(16), dp(10));
+        button.setOnClickListener(action);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams homeActionParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = dp(8);
+        return params;
+    }
+
+    /**
+     * The same path the check page removed by this migration used: the native
+     * terminal at the TUI font, with the keyboard wired to the PTY.
+     */
+    private void openOpencode() {
+        TerminalActivity.start(this, Commands.OPENCODE, "opencode",
+                "Start the opencode coding agent",
+                getString(R.string.check_opencode_title), 8, true);
+    }
+
+    /**
+     * The old main-screen action: bring Termux itself to the front, or explain
+     * where to get it when it is missing.
+     */
+    private void openTermux() {
         Intent launch =
                 getPackageManager().getLaunchIntentForPackage(TermuxCommands.TERMUX_PACKAGE);
         if (launch != null) {
             startActivity(launch);
+            return;
         }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.missing_title)
+                .setMessage(R.string.missing_message)
+                .setPositiveButton(R.string.missing_positive,
+                        (dialog, which) -> openFdroid())
+                .show();
     }
 
-    private boolean isTermuxInstalled() {
+    private void openFdroid() {
         try {
-            getPackageManager().getPackageInfo(TermuxCommands.TERMUX_PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException absent) {
-            return false;
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(TERMUX_FDROID)));
+        } catch (ActivityNotFoundException noBrowser) {
+            Toast.makeText(this, TERMUX_FDROID, Toast.LENGTH_LONG).show();
         }
     }
 
-    private boolean requireTermux() {
-        if (isTermuxInstalled()) {
-            return true;
-        }
-        notice(getString(R.string.missing_title) + "\n\n" + getString(R.string.missing_message),
-                R.string.missing_positive,
-                v -> startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://f-droid.org/packages/com.termux/"))));
-        return false;
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

@@ -12,7 +12,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The same four actions, without the UI, for adb (and any script that can run
+ * The same setup commands, without the UI, for adb (and any script that can run
  * one).
  *
  * <pre>
@@ -27,14 +27,16 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>It is an activity and not a broadcast receiver for a boring Android reason:
  * starting a service in another app from a background receiver is refused, so
- * the dispatch has to happen while this app is in the foreground.
+ * the dispatch has to happen while this app is in the foreground. The visible
+ * setup screens use the shared framework's transport; this endpoint keeps the
+ * old {@code last-result.txt} contract for scripts.
  *
  * <p>The result lands in {@code last-result.txt} in the app's external files
  * directory, which adb can read without root, and in logcat as
  * {@code ADB_RESULT}. For {@code check} the file is deleted first and then filled
  * by {@link RunCommandReceiver} with Termux's real answer; for install and
- * uninstall it says the command was sent, because those run in the Termux
- * window, which also reports its output there when it finishes.
+ * uninstall it says the command was sent, because Termux's background runner
+ * reports those when they finish.
  */
 public final class AdbCommandActivity extends Activity {
 

@@ -14,6 +14,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.UiScrollable;
+import androidx.test.uiautomator.UiSelector;
 import androidx.test.uiautomator.Until;
 
 import org.junit.BeforeClass;
@@ -40,8 +42,8 @@ import java.util.regex.Pattern;
  * mechanical floor under it - the screen must be substantial and must not
  * contain raw escape sequences - plus a screenshot for a person to look at.
  *
- * <p>The terminal is opened the way a user opens it: "Check setup", then "Open
- * opencode", both awaited as accessibility nodes. That path is not only
+ * <p>The terminal is opened the way a user opens it: the shared home's "Open
+ * opencode" action, awaited as an accessibility node. That path is not only
  * navigation - it is what makes the page fit for a TUI, since "Open opencode"
  * passes the smaller font and the keyboard wiring, while handing the terminal an
  * intent of our own drew the agent at a check's font, in about 44 columns, on a
@@ -83,7 +85,7 @@ public final class OpencodeTuiTest {
      * What "wide enough for the agent" means, from the page that chooses the
      * font: below about sixty columns opencode drops the footer it prints its
      * version in. A check fits about 44 columns at the default font, so this is
-     * the number that separates a TUI page from a check page.
+     * the number that separates a TUI page from a setup page.
      */
     private static final int TUI_COLUMNS = 60;
 
@@ -125,9 +127,6 @@ public final class OpencodeTuiTest {
         File events = new File(context.getExternalFilesDir(null), "events.log");
 
         bringTheMainPageToFront(device, events);
-        tap(device, "Check setup", "the way to the check page");
-        long onCheckPage = events.length();
-        awaitPage(events, onCheckPage, "CheckActivity");
 
         // A screen left by an earlier run would satisfy the wait below before
         // this page had drawn anything.
@@ -306,25 +305,32 @@ public final class OpencodeTuiTest {
     }
 
     /**
-     * Gets the main page in front, the way the setup flow does: the app is
-     * reopened only when its actions are not already on screen, because the
-     * intent is delivered to an activity already in the task instead of
-     * bringing its page forward.
+     * Gets the shared home page in front.
+     *
+     * <p>The setup screens share one activity now, so a {@code CLEAR_TOP}
+     * intent would be delivered to the same instance and leave whatever screen
+     * it is showing. Clearing the task starts a fresh flow at home, which is
+     * the page that carries "Open opencode".
      */
     private static void bringTheMainPageToFront(UiDevice device, File events) throws Exception {
-        if (device.hasObject(By.text("Check setup"))) {
-            return;
+        if (!device.hasObject(By.text("Termux readiness"))) {
+            long mark = events.length();
+            InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
+                    new Intent(Intent.ACTION_MAIN)
+                            .setClassName(PACKAGE, PACKAGE + ".MainActivity")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                    | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            awaitPage(events, mark, "MainActivity");
         }
-        long mark = events.length();
-        InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
-                new Intent(Intent.ACTION_MAIN)
-                        .setClassName(PACKAGE, PACKAGE + ".MainActivity")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        awaitPage(events, mark, "MainActivity");
-        assertNotNull("the main page offers no way to the check page",
-                device.findObject(By.text("Check setup")));
+        // The action sits below the framework's own buttons on a ScrollView.
+        UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
+                .instance(0));
+        scroll.setMaxSearchSwipes(10);
+        if (!scroll.scrollIntoView(new UiSelector().text("Open opencode"))) {
+            fail("the shared home never scrolled to its \"Open opencode\" action");
+        }
+        assertNotNull("the shared home offers no way to the TUI",
+                device.wait(Until.findObject(By.text("Open opencode")), SHORT));
     }
 
     /** Waits for the app to say a page has been laid out, read from its own log. */

@@ -38,9 +38,28 @@ public final class OpenCodeAgentTest {
         assertFalse(agent.uninstallOptions().get(0).destructive());
         assertEquals(Commands.UNINSTALL_PURGE, agent.uninstallOptions().get(1).command());
         assertTrue(agent.uninstallOptions().get(1).destructive());
+    }
 
-        assertTrue(agent.capabilities().contains(Capability.OPEN_AGENT));
+    @Test
+    public void consentNamesTheThirdPartyBuildAndBothSizes() {
+        SetupAgent agent = new OpenCodeAgent();
+        String size = agent.consent().size();
+        assertTrue(size.contains("70 MB"));
+        assertTrue(size.contains("210 MB"));
+
+        String sources = String.join("\n", agent.consent().sources());
+        assertTrue(sources.contains("bd-loser/opencode-bionic"));
+        assertTrue(sources.contains("third-party"));
+        assertTrue(sources.contains("glibc-only"));
+    }
+
+    @Test
+    public void openBelongsToTheNativeTerminalNotTheFramework() {
+        SetupAgent agent = new OpenCodeAgent();
+        assertFalse("the shared home must not grow a footer-less open action",
+                agent.capabilities().contains(Capability.OPEN_AGENT));
         assertTrue(agent.capabilities().contains(Capability.PURGE));
         assertTrue(agent.capabilities().contains(Capability.DIAGNOSTICS));
+        assertTrue(agent.capabilities().contains(Capability.ADB_COMMAND));
     }
 }

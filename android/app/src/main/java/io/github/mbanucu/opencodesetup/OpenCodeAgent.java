@@ -25,8 +25,10 @@ public final class OpenCodeAgent implements SetupAgent {
     private static final String DISPLAY_NAME = "opencode";
 
     private static final List<String> SOURCES = Collections.unmodifiableList(Arrays.asList(
-            "https://github.com/bd-loser/opencode-bionic",
-            "https://github.com/MBanucu/opencode-termux-setup"));
+            "https://github.com/bd-loser/opencode-bionic — third-party aarch64 build; "
+                    + "upstream ships glibc-only binaries, so Termux cannot run them",
+            "https://github.com/MBanucu/opencode-termux-setup — installer, signed APT "
+                    + "repository and this app; no proot, no glibc runtime, no npm"));
 
     /**
      * Read-only, and safe when the binary exists but cannot answer: it emits the
@@ -58,18 +60,24 @@ public final class OpenCodeAgent implements SetupAgent {
                             "uninstall",
                             "Keep my settings",
                             "Remove the opencode package and its APT repository. "
-                                    + "Credentials, sessions and settings are kept.",
+                                    + "Credentials, sessions and settings in "
+                                    + "~/.config/opencode and ~/.local/share/opencode are kept.",
                             Commands.UNINSTALL),
                     UninstallOption.destructive(
                             "purge",
                             "Remove everything",
-                            "Also delete credentials, sessions and settings under "
-                                    + "~/.config/opencode and ~/.local/share/opencode. "
-                                    + "They cannot be recovered.",
+                            "Also delete those two directories: provider credentials, "
+                                    + "sessions and settings. They cannot be recovered.",
                             Commands.UNINSTALL_PURGE)));
 
+    /**
+     * Open is not a framework capability here: it belongs to this app's native
+     * footer-key terminal, which the shared home opens directly. Declaring
+     * {@code OPEN_AGENT} would add a second, footer-less open action. The ADB
+     * endpoint is kept, so its capability is declared.
+     */
     private static final Set<Capability> CAPABILITIES = Collections.unmodifiableSet(
-            EnumSet.of(Capability.OPEN_AGENT, Capability.PURGE, Capability.DIAGNOSTICS));
+            EnumSet.of(Capability.PURGE, Capability.DIAGNOSTICS, Capability.ADB_COMMAND));
 
     @Override
     public String id() {
@@ -85,7 +93,7 @@ public final class OpenCodeAgent implements SetupAgent {
     public Consent consent() {
         return Consent.of(
                 "Install opencode",
-                "about 210 MB installed (about 70 MB download)",
+                "about 70 MB (about 210 MB installed)",
                 SOURCES,
                 Commands.INSTALL);
     }
@@ -100,6 +108,11 @@ public final class OpenCodeAgent implements SetupAgent {
         return CHECK;
     }
 
+    /**
+     * The command this app's own terminal runs. The capability is absent, so
+     * the framework never offers a second open action; the value stays for the
+     * native home action and for callers that inspect the recipe.
+     */
     @Override
     public String openCommand() {
         return Commands.OPENCODE;

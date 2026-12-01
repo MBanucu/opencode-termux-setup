@@ -190,30 +190,37 @@ without network can use.
 
 Every version the Gradle build uses has one home, `android/gradle/libs.versions.toml`:
 AGP, `compileSdk`/`minSdk`/`targetSdk`, `buildTools`, the Java bytecode level,
-`versionCode`/`versionName`, the two Termux artifacts, the native terminal
-module, JUnit, and the four `androidx.test` artifacts. The plugin alias is the
-only plugin entry; no version literals remain in the build files.
+`versionCode`/`versionName`, the setup framework, the two Termux artifacts, the
+native terminal module, JUnit, and the four `androidx.test` artifacts. The
+plugin alias is the only plugin entry; no version literals remain in the build
+files.
 
-The app APK has exactly three runtime dependencies, all pinned exactly:
+The app APK has exactly four runtime dependencies, all pinned exactly:
 
 | coordinate | packaging | why |
 | --- | --- | --- |
+| `io.github.mbanucu:termux-setup-framework:0.2.0` | AAR | preflight, flow, shared screens and the Termux transport |
 | `io.github.mbanucu:termux-run-command:0.1.0` | AAR | `TermuxCommand` builds the `RUN_COMMAND` intent |
 | `io.github.mbanucu:termux-result:0.1.0` | JAR | `TermuxResult`/`TermuxResultDispatcher` parse the answer |
-| `io.github.mbanucu:android-accessible-terminal:0.3.2` | AAR | the native `TerminalView`, the app's default surface |
+| `io.github.mbanucu:android-accessible-terminal:0.3.2` | AAR | the native `TerminalView`, the default surface |
 
-They are published from `MBanucu/termux-adb-bridge` tag `v0.1.0` and
+They are published from `MBanucu/termux-setup-framework` tag `0.2.0`,
+`MBanucu/termux-adb-bridge` tag `v0.1.0` and
 `MBanucu/android-accessible-terminal` tag `0.3.2`, and resolved from Maven
-Central, a host fdroiddata's source scanner knows. The native terminal brings
-no transitive dependencies, is GPL-3.0-or-later like the app, and requires
-`minSdk 24`, which is this app's floor. The first AAR exposes the JAR as an `api`
-dependency, but both are declared in the catalog and the app so the pair is
-visible in one place. `TermuxCommands` keeps this app's `script`/`tee` wrapper
-and its own per-send `PendingIntent` (a unique request code, and a request id
-in the extras) because the library's `TermuxResultReceiver` only calls back for
-a parsed, non-null bundle and cannot express the app's "Termux returned no
-result" fallback. It attaches that `PendingIntent` to a library-built intent
-with `TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single line is the seam.
+Central, a host fdroiddata's source scanner knows. The framework declares the
+other three as runtime dependencies, and this app declares them explicitly too,
+so the whole set is visible in one catalog. The native terminal brings no
+transitive dependencies, is GPL-3.0-or-later like the app, and requires
+`minSdk 24`, which is this app's floor. The `termux-run-command` AAR exposes the
+result JAR as an `api` dependency, but both are declared in the catalog and the
+app so the pair is visible in one place. The shared setup screens use the
+framework's transport. The app's own terminal page and the adb endpoint keep
+`TermuxCommands`' `script`/`tee` wrapper and its own per-send `PendingIntent`
+(a unique request code, and a request id in the extras) because the library's
+`TermuxResultReceiver` only calls back for a parsed, non-null bundle and cannot
+express the app's "Termux returned no result" fallback. It attaches that
+`PendingIntent` to a library-built intent with
+`TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single line is the seam.
 `RunCommandReceiver` formats the library's parsed result with the same text as
 before and hands it to the page that is waiting for that request, so an answer
 from a previous command cannot stop the page that has already started the next
@@ -226,11 +233,11 @@ dependency locking:
 
 - `android/app/gradle.lockfile` pins the `debugAndroidTestCompileClasspath` and
   `debugAndroidTestRuntimeClasspath` module versions, including transitives and
-  the two app artifacts the test compile classpath sees;
+  the app artifacts the test compile classpath sees;
 - `lockMode = STRICT`, so a version bump or a new transitive fails the build
   until the lockfile is regenerated with
   `./gradlew --write-locks assembleDebugAndroidTest`;
-- the release APK resolves the two catalog pins directly and is not locked, so
+- the release APK resolves the four catalog pins directly and is not locked, so
   F-Droid's `assembleRelease` does not need the lockfile.
 
 Dependency verification metadata is **not** committed. `--write-verification-metadata`
