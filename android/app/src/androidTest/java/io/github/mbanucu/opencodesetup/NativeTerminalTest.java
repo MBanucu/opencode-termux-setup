@@ -61,13 +61,21 @@ public final class NativeTerminalTest {
     private static final String SIZES = "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18"
             + " 19 20 21 22 23 24 25; do stty size; sleep 1; done";
 
+    /*
+     * These probes use only single quotes and escape the shell's dollar once.
+     * They are wrapped by TermuxCommands.wrap, which puts the command inside
+     * script's double-quoted -c argument: an unescaped double quote or $ there
+     * is consumed by the wrapper, turning "\r\n" into "rn" and $line into an
+     * empty expansion before the inner bash ever sees the command.
+     */
+
     /**
      * A command that reads one submitted line and then keeps printing the size
      * of its own terminal. Echo is off, so {@code GOT:} can only be the line
      * the view sent over the PTY.
      */
-    private static final String LINE_COMMAND = "stty -echo; printf \"READY\\r\\n\"; "
-            + "read line; printf \"GOT:%s\\r\\n\" \"$line\"; "
+    private static final String LINE_COMMAND = "stty -echo; printf 'READY\\r\\n'; "
+            + "read line; printf 'GOT:%s\\r\\n' \\$line; "
             + "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23"
             + " 24 25; do stty size; sleep 1; done";
 
@@ -77,10 +85,10 @@ public final class NativeTerminalTest {
      * saw before the view returns to the primary screen.
      */
     private static final String RAW_COMMAND = "stty raw -echo; "
-            + "printf \"\\033[?1049h\"; printf \"RAW\\r\\n\"; "
-            + "dd bs=1 count=3 2>/dev/null | od -An -tu1; printf \"CODES\\r\\n\"; "
+            + "printf '\\033[?1049h'; printf 'RAW\\r\\n'; "
+            + "dd bs=1 count=3 2>/dev/null | od -An -tu1; printf 'CODES\\r\\n'; "
             + "dd bs=1 count=1 2>/dev/null >/dev/null; "
-            + "printf \"\\033[?1049l\"; stty sane; printf \"DONE\\r\\n\"";
+            + "printf '\\033[?1049l'; stty sane; printf 'DONE\\r\\n'";
 
     /** The three decimal codes {@code od} prints after the keys a, b and c. */
     private static final Pattern RAW_CODES = Pattern.compile("(?m)^\\s*97\\s+98\\s+99\\s*$");
