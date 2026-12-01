@@ -1,7 +1,6 @@
 # Roadmap: replace xterm.js with the terminal module
 
-Status: draft, 2026-11-20. Last reviewed after the SGR-attribute,
-modifier-key, query-reply and bracketed-paste slices.
+Status: draft, 2026-12-01. Last reviewed after the feed-to-frame measurement.
 
 ## Where this stands
 
@@ -15,10 +14,12 @@ The module and its demo apps now live in
 [`MBanucu/android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal);
 this repository keeps only the app and the plan for moving it onto the view.
 
-What remains is concentrated in four places: the selection/copy UI (1.2),
-mouse encoding and paste wrapping (1.5), combining marks and emoji (1.6), and
-any measurement at all (1.8). The app is still on the xterm page by default;
-the read-only command pages can select the native surface behind a flag.
+What remains is concentrated in three places: the selection/copy UI (1.2),
+mouse encoding and paste wrapping (1.5), and combining marks and emoji (1.6).
+The feed-to-frame measurement (1.8) now has a repeatable harness and a
+hosted-emulator baseline; the XPLORE 2 numbers are still to be taken. The app is
+still on the xterm page by default; the read-only command pages can select the
+native surface behind a flag.
 
 The app's terminal page currently uses a WebView and xterm.js. The extracted
 [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
@@ -36,9 +37,10 @@ without losing the terminal features the page has today.
   resize reaching the PTY.
 - The module is not an xterm replacement yet. It has the scrollback and
   selection *models*, SGR colour and attributes, query replies, key encoding
-  and the input-mode state, but no selection/copy UI, no mouse encoding, no
-  wide-character handling and no performance numbers. Replacing the page before
-  those are covered would regress daily use.
+  and the input-mode state, but no selection/copy UI, no mouse encoding and no
+  wide-character handling. The performance harness (1.8) now measures
+  feed-to-frame and scroll frames; the phone numbers are pending. Replacing the
+  page before those are covered would regress daily use.
 
 ## Guardrails
 
@@ -409,14 +411,25 @@ open, not an implementation detail.
 
 ### 1.8 Performance
 
-- [ ] Measure feed-to-frame time for opencode at 80x29 and 80x44, plus a
+- [x] Measure feed-to-frame time for opencode at 80x29 and 80x44, plus a
   fast-scrolling 3000-line buffer.
 - [ ] Optimise only if the budget fails (row runs, glyph cache, fewer invalidations).
-- [ ] Record the numbers in this roadmap or the module README.
+- [x] Record the numbers in this roadmap or the module README.
 
-Model state: nothing has been measured. The first task is instrumentation, not
-an optimisation: feed-to-frame time at 80x29 and 80x44 plus a fast 3000-line
-scroll, with the numbers written down here.
+Model state: `PerfActivity` in the native-terminal sample measures from before
+`feed(chunk)` on the UI thread to the first Choreographer frame callback, with
+30 warm-up and 120 measured four-row chunks at 80x29 and 80x44, then a
+synthetic fling through a full 3000-row history. `samples/perf.sh` installs,
+runs and pulls the JSON; `--check` is the explicit budget assertion. The hosted
+API 35 x86_64 AVD baseline (1080x2400 at 480 dpi, 60 Hz, SwiftShader) is 37.45
+ms p95 / 48.30 ms max at 80x29, 40.39 / 55.43 at 80x44, and 50.00 / 50.00 for
+the scroll (42 frame intervals, 177 rows). All three miss the 33.33 ms hosted p95
+budget; max stays under 66.67 ms. That is recorded, not asserted. The XPLORE 2
+(Android 15 / API 35) numbers are pending `bash samples/perf.sh` with the phone
+attached; its 120 Hz budget is 16.67 / 33.33 ms. Optimise only if that run
+misses. The method and JSON are in the
+[module README](https://github.com/MBanucu/android-accessible-terminal#performance)
+and `samples/README.md`.
 
 Gate: the P0/P1 features pass their tests, and an xterm feature the app actually
 uses is either present or explicitly accepted as dropped.
@@ -514,7 +527,7 @@ retired.
 - [ ] 80x29 and 80x44 opencode pages match the recorded screen at cell level.
 - [ ] The xterm WebView is no longer on the terminal path; `terminal.html` and
   `assets/xterm/` are removed.
-- [ ] The frame-time budget is met, and the numbers are recorded.
+- [ ] The frame-time budget is met on the phone, and the numbers are recorded.
 
 ## Open questions
 
