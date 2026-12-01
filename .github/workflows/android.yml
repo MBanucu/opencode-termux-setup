@@ -73,6 +73,12 @@ jobs:
           pip install --quiet pyyaml
           bash test/fdroid-metadata-test.sh
 
+      # The app runs a pinned, checksum-verified installer, not main.  This
+      # fails when the tag, both hashes, appVersionName or the command text
+      # drift apart; the release checklist re-checks the tag after it exists.
+      - name: Pinned installer
+        run: python3 test/android-check.py
+
       # The recipe guard fails when main names a release-branch commit that the
       # squash merge left behind.  The test uses temporary repositories only.
       - name: F-Droid commit guard test

@@ -7,11 +7,21 @@ uninstall pages, and this app supplies the opencode recipe plus its native
 footer-key terminal. It bundles no opencode binary.
 
 It installs nothing by itself. It explains the download, asks for consent, and
-hands exactly one command to Termux via `RUN_COMMAND`:
+hands exactly one command to Termux via `RUN_COMMAND`. The script comes from
+the app's pinned release tag, never from `main`, and its SHA-256 is checked
+before it runs:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/MBanucu/opencode-termux-setup/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MBanucu/opencode-termux-setup/android-v0.4.1/install.sh \
+  -o ~/opencode-install.sh &&
+  { echo <install.sh SHA-256> ~/opencode-install.sh | sha256sum -c - ||
+      { echo Installer checksum mismatch - refusing to run it.; exit 1; }; } &&
+  bash ~/opencode-install.sh
 ```
+
+The hash is the `INSTALL_SHA256` constant in `Commands.java`; the consent page
+shows the same command. A timeout or a mismatch stops with that message instead
+of falling back to `main`.
 
 Every command runs on Termux's background `app-shell` runner, so Termux is never
 brought to the front: the shared screen stays up and the command's output is

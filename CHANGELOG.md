@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The setup app downloads `install.sh` and `uninstall.sh` from the pinned
+  `android-v0.4.1` release tag and verifies their SHA-256 before running them;
+  a mismatch fails instead of falling back to `main` (#95).
 - `tools/release-sign.sh` now refuses to sign unless the latest `android` and
   `e2e-arm64` workflow runs for the tag's commit are completed successful;
   a newer red or queued run is not hidden by an older green one, and
