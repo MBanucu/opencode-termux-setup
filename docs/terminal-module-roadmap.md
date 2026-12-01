@@ -204,76 +204,70 @@ default path. Removing them is Phase 4, not this phase.
 The main agent records this on the target phone. It is not claimed by the
 change that added the native surface.
 
-The terminal page is not exported, so adb cannot start it as `shell`. Use the
-debug APK and test APK from the same CI artifact set (`assembleDebug` and
-`assembleDebugAndroidTest`) and `run-as`; the F-Droid release APK is not
-debuggable and reaches the page only through the app's own buttons, which do
-not set the flag. This is a grid and text baseline, not a frame measurement,
-so the debug build is enough.
+The terminal page is not exported. The old procedure used `run-as am start`,
+but the target phone (Android 15 / DokeOS) refuses it:
+`ActivityTaskManagerService.assertPackageMatchesCallingUid` reports
+`package=com.android.shell does not belong to uid=<app>`, because the activity
+would start as the shell UID. Instrumentation already runs in the app's UID, so
+the debug androidTest APK can start the non-exported page directly. Use the
+debug `app-debug.apk` and `app-debug-androidTest.apk` from the same CI artifact
+set (`assembleDebug` and `assembleDebugAndroidTest`); the F-Droid release APK is
+not debuggable. This is a grid and text baseline, not a frame measurement, so
+the debug build is enough.
 
-1. xterm: adjust `frac` until `events.log` reports
-   `resize:{"cols":80,"rows":29,...}`, then 44 rows. Save the screenshot, the
-   output file, the `resize:` line and the fraction used.
-2. Repeat at the same two fractions with `--ez terminal_native true`; the page
-   logs `terminal:native` and its own `resize:` line. Save the same four
-   things.
+1. xterm: run the capture at the fraction that reports
+   `resize:{"cols":80,"rows":29,...}`, then at 44 rows. The test waits for the
+   new page's `resize:` line and a non-empty screen, then writes the
+   screenshot, the screen text, the accessibility dump and a one-line summary.
+2. Repeat at the same two grids with `--native true`; the page logs
+   `terminal:native` and reports its own `resize:` line. AAT reserves one row,
+   so its fraction is measured from its own summary instead of assumed.
 3. On both surfaces exercise: typing (xterm only on the interactive page),
    keyboard open/close and a resize broadcast or rotation, scrolling through
-   long output, selection/copy, and `uiautomator dump` for the accessibility
-   tree.
+   long output, selection/copy, and the accessibility dump.
 4. Compare screenshots at cell level, the published text, the resize path and
    the accessibility dump. Write the result here; do not record frame numbers
    until AAT #15 owns a budget.
 
-The direct launches, so the clipboard and the files are the phone's own. The
-exported launcher page is started first so the app is in the foreground when
-`run-as` starts the non-exported terminal:
+`BaselineCaptureTest` is the instrumentation capture. The host script installs
+both APKs, runs the class once per combination, and pulls
+`baseline-<label>.{txt,png,xml,summary}` into `test/out/baseline` (or `--out`).
+It refuses to run without exactly one authorised serial and exits non-zero when
+a capture is missing, so a failed launch cannot be read as a baseline. The
+fractions below are starting points; the summary's `resize` JSON is what says
+which grid was actually captured.
 
 ```bash
-pkg=io.github.mbanucu.opencodesetup
-files="/sdcard/Android/data/$pkg/files"
-# Adjust until events.log reports 80x29, then 80x44.
-frac=0.55
+# Four baselines: xterm then native, 80x29 then 80x44. Adjust --fraction for a
+# combination until its summary reports the rows its label names. The files land
+# in test/out/baseline.
+bash test/baseline-capture.sh
 
-adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
-adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
-  -e terminal_command 'seq 1 200' \
-  -e terminal_label baseline -e terminal_description - \
-  -e terminal_title baseline-xterm -e terminal_font 8 \
-  --ef terminal_fraction "$frac" --ez terminal_native false \
-  -e screen_file baseline-xterm-80x29.txt
-sleep 6
-adb shell cat "$files/baseline-xterm-80x29.txt"
-adb shell grep 'resize:' "$files/events.log" | tail -3
-adb exec-out screencap -p > baseline-xterm-80x29.png
-# repeat with the fraction that reports 80x44, writing baseline-xterm-80x44.*
+# Or one combination at a time, with a calibrated fraction:
+bash test/baseline-capture.sh --fraction 0.36 --label xterm-80x29
+bash test/baseline-capture.sh --fraction 0.55 --label xterm-80x44
+bash test/baseline-capture.sh --fraction 0.36 --native true --label native-80x29
+bash test/baseline-capture.sh --fraction 0.55 --native true --label native-80x44
 
-# native: same page, different renderer
-adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
-adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
-  -e terminal_command 'seq 1 200' \
-  -e terminal_label baseline -e terminal_description - \
-  -e terminal_title baseline-native -e terminal_font 8 \
-  --ef terminal_fraction "$frac" --ez terminal_native true \
-  -e screen_file baseline-native-80x29.txt
-sleep 6
-adb shell cat "$files/baseline-native-80x29.txt"
-adb shell grep 'resize:' "$files/events.log" | tail -3
-adb exec-out screencap -p > baseline-native-80x29.png
-# repeat with the same 80x44 fraction, writing baseline-native-80x44.*
+# On a phone with two adb transports, name the serial phone-state prints:
+bash test/baseline-capture.sh --serial <serial>
 ```
 
-`terminal_fraction` and `terminal_native` are read when the page is created, so
-each run force-stops first; a reused page would keep the previous height and
-renderer. If `run-as` says the package is not debuggable, the release APK is
-installed instead of the CI debug one.
+The raw instrumentation call behind the script is:
+
+```bash
+adb shell "am instrument -w -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest -e fraction 0.36 -e native false -e label xterm-80x29 -e command 'seq 1 200' io.github.mbanucu.opencodesetup.test/io.github.mbanucu.opencodesetup.RecordingTestRunner"
+```
+
+`run-as` is still how a shell reads the app's private files, but it is not how
+this page is started. `terminal_fraction` and `terminal_native` are read when
+the page is created; the capture starts a fresh task with `CLEAR_TASK`, so a
+reused page cannot keep the previous height or renderer.
 
 `terminal_native` is also accepted on `CheckActivity`, `InstallActivity` and
 `UninstallActivity` and forwarded to their terminal page, which is the path a
 phone test uses for the real install/check flow. Those pages are not exported
-either, so the same `run-as` rule applies.
+either, so the same instrumentation path starts them.
 
 ## Phase 1 — terminal behavior
 

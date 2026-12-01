@@ -52,6 +52,7 @@ E2E_INSTALL_CLASSES=(
 E2E_OPT_IN_PTY_CLASSES=(
     io.github.mbanucu.opencodesetup.GridProbeTest
     io.github.mbanucu.opencodesetup.SlashKeyTest
+    io.github.mbanucu.opencodesetup.BaselineCaptureTest
 )
 
 # Opt-in, and install-dependent: refused by --ui-only.

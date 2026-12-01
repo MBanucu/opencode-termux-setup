@@ -77,6 +77,12 @@ jobs:
       - name: e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # The baseline capture helper runs instrumentation because run-as cannot
+      # start the non-exported page on Android 15. Its argument handling and
+      # no-device/missing-capture exits are checked here with a stub adb.
+      - name: Baseline capture script
+        run: bash test/baseline-capture-test.sh
+
       # The terminal page has to publish the tail again after the renderer has
       # painted, even when the buffer text and the grid did not change. The
       # script loads terminal.html into a stub DOM and needs no SDK or device.
