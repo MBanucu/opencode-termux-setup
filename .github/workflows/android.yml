@@ -105,6 +105,12 @@ jobs:
       - name: Termux intent shape
         run: bash test/termux-intent-test.sh
 
+      # The release re-sign script is run by hand with the project key. CI only
+      # checks its syntax and its refusal paths; it never sees a keystore and
+      # never signs or uploads anything.
+      - name: Release signing script
+        run: bash test/release-sign-test.sh
+
   # Runs on every PR as well: the app must compile before merge.  Do not add an
   # `if:` or a path filter that can skip it - a skipped required check either
   # leaves the PR waiting or looks green without compiling anything.
