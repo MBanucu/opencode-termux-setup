@@ -31,15 +31,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The read-only pages behind {@code terminal_native=true}.
+ * The pages behind {@code terminal_native=true}: read-only and interactive.
  *
- * <p>The native {@code TerminalView} has to do the same job as the xterm page on
- * the commands that are only read: interpret the PTY's bytes, publish what it
- * shows to {@code live-output.txt}, keep scrollback, follow the window with a
- * resize of the real PTY, and copy everything. Each case here launches the real
- * read-only page with the flag on; the xterm cases stay in
- * {@link PtyRenderingTest} and {@link PtyResizeTest} and prove the default did
- * not move.
+ * <p>The native {@code TerminalView} has to do the same job as the xterm page:
+ * interpret the PTY's bytes, publish what it shows to {@code live-output.txt},
+ * keep scrollback, follow the window with a resize of the real PTY, copy
+ * everything, and on an interactive page carry typed lines and full-screen keys
+ * back to the PTY. Each case here launches the real page with the flag on; the
+ * xterm cases stay in {@link PtyRenderingTest} and {@link PtyResizeTest} and
+ * prove the default did not move.
  */
 @RunWith(AndroidJUnit4.class)
 public final class NativeTerminalTest {
@@ -60,6 +60,33 @@ public final class NativeTerminalTest {
      */
     private static final String SIZES = "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18"
             + " 19 20 21 22 23 24 25; do stty size; sleep 1; done";
+
+    /**
+     * A command that reads one submitted line and then keeps printing the size
+     * of its own terminal. Echo is off, so {@code GOT:} can only be the line
+     * the view sent over the PTY.
+     */
+    private static final String LINE_COMMAND = "stty -echo; printf \"READY\\r\\n\"; "
+            + "read line; printf \"GOT:%s\\r\\n\" \"$line\"; "
+            + "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23"
+            + " 24 25; do stty size; sleep 1; done";
+
+    /**
+     * A command that owns the alternate screen and reads three raw keys. The
+     * fourth key only closes it, so the test can read the codes the program
+     * saw before the view returns to the primary screen.
+     */
+    private static final String RAW_COMMAND = "stty raw -echo; "
+            + "printf \"\\033[?1049h\"; printf \"RAW\\r\\n\"; "
+            + "dd bs=1 count=3 2>/dev/null | od -An -tu1; printf \"CODES\\r\\n\"; "
+            + "dd bs=1 count=1 2>/dev/null >/dev/null; "
+            + "printf \"\\033[?1049l\"; stty sane; printf \"DONE\\r\\n\"";
+
+    /** The three decimal codes {@code od} prints after the keys a, b and c. */
+    private static final Pattern RAW_CODES = Pattern.compile("(?m)^\\s*97\\s+98\\s+99\\s*$");
+
+    /** The native view's accessibility class name, as AAT publishes it. */
+    private static final String NATIVE_VIEW = "io.github.mbanucu.terminal.TerminalView";
 
     @Rule
     public final TestTimings timings = new TestTimings();
@@ -141,27 +168,110 @@ public final class NativeTerminalTest {
         boolean nativePage = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
         assertTrue("the check page launched its terminal on the native surface", nativePage);
-        assertFalse("a read-only page is not deferred to xterm",
-                readFromQuietly(mark).contains("native deferred for the input page"));
+        assertFalse("the read-only native page did not fall back to xterm",
+                readFromQuietly(mark).contains("terminal:xterm"));
     }
 
     @Test
-    public void theInteractivePageStaysOnXtermEvenWhenTheFlagIsSet() throws Exception {
+    public void theInteractivePageStaysOnXtermWithoutTheFlag() throws Exception {
         long mark = events.length();
         screen.delete();
-        TestMilestones.mark("native-deferred");
-        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+        TestMilestones.mark("native-default");
+        // A fresh task: a reused page keeps the renderer it was built with, and
+        // the point here is what an unflagged launch builds, not what an
+        // earlier native case left on top.
+        context.startActivity(TerminalPage.opening(context, screen.getName())
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("terminal_input", true)
                 .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
                         StandardCharsets.UTF_8), Base64.NO_WRAP))
-                .putExtra("terminal_title", "Interactive stays xterm"));
+                .putExtra("terminal_title", "Interactive default"));
 
         boolean xterm = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:xterm"), AWAIT);
-        assertTrue("the input page ignored terminal_native and kept xterm", xterm);
-        assertTrue("the deferral was written down",
-                readFromQuietly(mark).contains("native deferred for the input page"));
+        assertTrue("the default input page is still xterm", xterm);
+        assertFalse("no flag means no native surface",
+                readFromQuietly(mark).contains("terminal:native"));
         awaitScreen(text -> text.contains("xterm stays"));
+    }
+
+    @Test
+    public void theInteractiveNativePageSubmitsATypedLineAndResizes() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("native-interactive-line");
+        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+                .putExtra("terminal_input", true)
+                .putExtra("terminal_command", LINE_COMMAND)
+                .putExtra("terminal_label", "Native input")
+                .putExtra("terminal_description", "reads one submitted line")
+                .putExtra("terminal_title", "Native input probe"));
+
+        awaitScreen(text -> text.contains("READY"));
+        assertTrue("the input page selected the native surface",
+                readFromQuietly(mark).contains("terminal:native"));
+        assertTrue("the native grid reported itself", readFromQuietly(mark).contains("resize:"));
+        assertFalse("a stale xterm event would mean the wrong renderer",
+                readFromQuietly(mark).contains("terminal:xterm"));
+
+        focusNativeView();
+        device.executeShellCommand("input text hello");
+        device.executeShellCommand("input keyevent " + android.view.KeyEvent.KEYCODE_ENTER);
+
+        String shown = awaitScreen(text -> text.contains("GOT:hello"));
+        assertTrue("the line reached the PTY and its answer came back: "
+                        + shown.replace("\n", " | "),
+                shown.contains("GOT:hello"));
+        assertTrue("the page wrote down that native input reached the PTY",
+                readFromQuietly(mark).contains("input:"));
+
+        // Whatever the keyboard did to the grid, the program has printed that
+        // size; the broadcast below is the only change after this point.
+        int[] before = awaitSize(-1);
+        assertNotNull("the command prints its terminal size", before);
+
+        long resizeMark = events.length();
+        context.sendBroadcast(new Intent(TerminalActivity.ACTION_RESIZE)
+                .setPackage(context.getPackageName())
+                .putExtra("resize_fraction", 0.3f));
+        int[] expected = awaitResize(resizeMark);
+        int[] after = awaitSize(expected[1]);
+
+        assertTrue("the interactive native grid was 80 columns or wider", expected[0] >= 80);
+        assertTrue("the PTY shrank under the interactive page: " + expected[1]
+                        + " rows, then " + before[0], expected[1] < before[0]);
+        assertNotNull("the program prints the new size: expected rows " + expected[1], after);
+        assertEquals("the program sees the columns the native grid set",
+                expected[0], after[1]);
+    }
+
+    @Test
+    public void theInteractiveNativePageSendsAlternateScreenKeys() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("native-interactive-raw");
+        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+                .putExtra("terminal_input", true)
+                .putExtra("terminal_command", RAW_COMMAND)
+                .putExtra("terminal_label", "Native raw")
+                .putExtra("terminal_description", "reads three raw keys")
+                .putExtra("terminal_title", "Native raw probe"));
+
+        awaitScreen(text -> text.contains("RAW"));
+        focusNativeView();
+
+        device.executeShellCommand("input text abc");
+        String raw = awaitScreen(text -> RAW_CODES.matcher(text).find());
+        assertTrue("a full-screen program received the keys as raw input: "
+                        + raw.replace("\n", " | "),
+                RAW_CODES.matcher(raw).find());
+        assertTrue("the page wrote down that raw input reached the PTY",
+                readFromQuietly(mark).contains("input:"));
+
+        // Let the program leave the alternate screen, then prove the view came
+        // back to the primary screen instead of staying on the program's grid.
+        device.executeShellCommand("input text d");
+        awaitScreen(text -> text.contains("DONE"));
     }
 
     @Test
@@ -211,6 +321,19 @@ public final class NativeTerminalTest {
                 .putExtra("terminal_title", title));
     }
 
+    /**
+     * Puts the cursor in the native view, which is what asks its IME up.
+     *
+     * <p>The view focuses itself on a tap, the way the module's sample app
+     * does; the page must not need a cast to its concrete class for that.
+     */
+    private void focusNativeView() throws Exception {
+        UiObject2 terminal = device.wait(Until.findObject(By.clazz(NATIVE_VIEW)), AWAIT);
+        assertNotNull("the native terminal is on screen", terminal);
+        terminal.click();
+        device.waitForIdle(1_000);
+    }
+
     /** Waits for the published screen to satisfy {@code wanted}. */
     private String awaitScreen(Predicate<String> wanted) throws Exception {
         boolean found = FileWatcher.await(screen, () -> {
@@ -229,15 +352,22 @@ public final class NativeTerminalTest {
 
     /** The size the app asked Termux to set, as {@code {cols, rows}}. */
     private int[] awaitResize(long mark) throws Exception {
-        boolean found = FileWatcher.await(events, () -> {
-            try {
-                return PTY_RESIZE.matcher(readFrom(mark)).find();
-            } catch (IOException unreadable) {
-                return false;
-            }
-        }, AWAIT);
-        if (!found) {
+        int[] resize = awaitResizeWithin(mark, AWAIT);
+        if (resize == null) {
             throw new AssertionError("the app never changed the PTY size: no pty-resize line");
+        }
+        return resize;
+    }
+
+    /**
+     * The last PTY size the app asked for after {@code mark}, or null when the
+     * grid did not change within {@code budget}.
+     */
+    private int[] awaitResizeWithin(long mark, long budget) throws Exception {
+        boolean found = FileWatcher.await(events,
+                () -> readFromQuietly(mark).contains("pty-resize:"), budget);
+        if (!found) {
+            return null;
         }
         Matcher resized = PTY_RESIZE.matcher(readFrom(mark));
         int[] last = null;
@@ -245,7 +375,6 @@ public final class NativeTerminalTest {
             last = new int[] {Integer.parseInt(resized.group(1)),
                     Integer.parseInt(resized.group(2))};
         }
-        assertNotNull("a PTY resize was written down", last);
         return last;
     }
 

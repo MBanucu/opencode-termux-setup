@@ -57,10 +57,11 @@ import java.util.regex.Pattern;
  * arrives while another page is on top is handed over on the next resume.
  *
  * <p>The terminal is xterm.js, bundled in {@code assets/terminal.html}, unless a
- * read-only page asks for the native surface with {@code terminal_native=true}.
- * Either renderer is given the PTY's bytes unchanged, so wrapping, colours,
- * cursor movement and scrollback are the work of the terminal rather than of
- * this file.
+ * page asks for the native surface with {@code terminal_native=true}. Either
+ * renderer is given the PTY's bytes unchanged, so wrapping, colours, cursor
+ * movement and scrollback are the work of the terminal rather than of this
+ * file. The interactive opencode page can select the native surface too; its
+ * keys and paste still travel over the same {@link LiveStream} connection.
  *
  * <p>Nothing here is a dialog: consent, failures and the refusal notice are all
  * part of the page, so there is no overlay to dismiss before reading what
@@ -69,7 +70,7 @@ import java.util.regex.Pattern;
 abstract class PageActivity extends Activity implements RunCommandReceiver.Listener {
 
     private static final int REQUEST_RUN_COMMAND = 7;
-    /** Opt-in to the native read-only terminal surface; off by default. */
+    /** Opt-in to the native terminal surface; off by default. */
     static final String EXTRA_NATIVE = "terminal_native";
     /** The emulator's size as published in the tail report. */
     private static final Pattern COLS = Pattern.compile("\"cols\":(\\d+)");
@@ -475,9 +476,11 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      * anywhere and the contents are never fetched from a network, so the
      * WebView is only a canvas for that asset.
      *
-     * <p>With {@code terminal_native=true} a read-only page uses the native
-     * {@code TerminalView} instead. The frame, progress strip, footer rows and
-     * the transport are the same; only the renderer behind this seam changes.
+     * <p>With {@code terminal_native=true} the native {@code TerminalView} is
+     * used instead. Read-only pages get its log pane; a page launched with
+     * {@code terminal_input=true} gets its prompt and keys. The frame, progress
+     * strip, footer rows and the transport are the same; only the renderer
+     * behind this seam changes.
      */
     protected TerminalSurface outputBox() {
         if (terminal == null) {
@@ -492,6 +495,18 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             // the PTY gets to draw on.
             FrameLayout frame = new FrameLayout(this);
             terminal = nativeRequested() ? nativeSurface() : xtermSurface();
+            terminal.setInput(new TerminalSurface.Input() {
+                @Override
+                public void line(String line) {
+                    // A logical line, delivered the way Termux's own Enter is.
+                    sendTyped((line + "\r").getBytes(StandardCharsets.UTF_8));
+                }
+
+                @Override
+                public void raw(String text) {
+                    sendTyped(text.getBytes(StandardCharsets.UTF_8));
+                }
+            });
             frame.addView(terminal.view(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             frame.setVisibility(View.GONE);
@@ -628,21 +643,16 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     /**
-     * Whether this launch asked for the native surface, and may have it.
+     * Whether this launch asked for the native surface.
      *
-     * <p>The interactive opencode page keeps xterm until Phase 3: its keyboard,
-     * paste, raw-input and focus paths are not wired to the native view yet.
+     * <p>Both the read-only pages and the interactive opencode page may use it.
+     * The flag only selects a renderer: the view is left read-only unless the
+     * page was also launched with {@code terminal_input=true}, so the native log
+     * pane keeps behaving as it did.
      */
     private boolean nativeRequested() {
-        if (getIntent() == null
-                || !getIntent().getBooleanExtra(EXTRA_NATIVE, false)) {
-            return false;
-        }
-        if (inputEnabled) {
-            Diagnostics.log(this, "terminal:native deferred for the input page");
-            return false;
-        }
-        return true;
+        return getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_NATIVE, false);
     }
 
     /** The xterm.js page, unchanged: the default for every launch. */
@@ -705,7 +715,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         return new XtermSurface(web);
     }
 
-    /** The native read-only renderer, with the page as its grid/screen host. */
+    /** The native renderer, with the page as its grid/screen/input host. */
     private TerminalSurface nativeSurface() {
         // AAT bases its type on scaledDensity * 9, so a configuration whose
         // fontScale is fontPx / 9 gives the view the same pixel size xterm gets
@@ -718,7 +728,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             configuration.fontScale = font / 9f;
             context = createConfigurationContext(configuration);
         }
-        return new NativeTerminalSurface(context, new NativeTerminalSurface.Host() {
+        return new NativeTerminalSurface(context, inputEnabled, new NativeTerminalSurface.Host() {
             @Override
             public void onGrid(int cols, int rows) {
                 nativeGrid(cols, rows);
@@ -733,6 +743,11 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             public void onReply(String bytes) {
                 liveStream.send(bytes.getBytes(StandardCharsets.UTF_8));
                 Diagnostics.log(PageActivity.this, "reply:" + bytes.length());
+            }
+
+            @Override
+            public boolean keyboardOpen() {
+                return PageActivity.this.keyboardOpen();
             }
         });
     }
@@ -826,7 +841,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
 
         @Override
         public boolean keyboardOpen() {
-            return PageActivity.this.keyboardOpen(web);
+            return PageActivity.this.keyboardOpen();
         }
 
         @Override
@@ -917,7 +932,18 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         if (text == null || text.length() == 0) {
             return;
         }
-        byte[] bytes = text.toString().replace("\r\n", "\n").replace('\n', '\r')
+        String pasted = text.toString();
+        // The native view owns paste on its screen: bracketed paste on the
+        // alternate screen, the prompt line otherwise. Its own raw-input path
+        // sends the bytes over this page's LiveStream, so the transport is not
+        // duplicated. xterm's textarea path has no surface method, so it keeps
+        // the page's normalised bytes below.
+        if (terminal != null && terminal.paste(pasted)) {
+            Diagnostics.log(this, "paste:"
+                    + pasted.getBytes(StandardCharsets.UTF_8).length);
+            return;
+        }
+        byte[] bytes = pasted.replace("\r\n", "\n").replace('\n', '\r')
                 .getBytes(StandardCharsets.UTF_8);
         // Only the size: a clipboard may hold anything.
         Diagnostics.log(this, "paste:" + bytes.length);
@@ -987,9 +1013,9 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             return;
         }
         if (terminal.keyboardOpen()) {
-            // xterm types into a textarea of its own and the IME is anchored to
-            // it: hiding the window alone leaves the keyboard up, because the
-            // focused element is still there asking for it. Blur it first.
+            // The surface knows how its editor holds the IME: xterm blurs its
+            // hidden textarea, the native view drops focus. Hiding the window
+            // alone is not enough for either while that element is focused.
             terminal.blurKeyboard();
             keyboardShown = false;
             Diagnostics.log(this, "keyboard:hide");
@@ -1004,10 +1030,13 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      *
      * <p>Asked of the window rather than remembered: the keyboard can be closed
      * by the system's back arrow or by the page itself, and a flag that missed
-     * either would turn the key into a one-way switch.
+     * either would turn the key into a one-way switch. The IME inset is the
+     * same source for both renderers; the height-based flag is the fallback
+     * below API 30, where {@code isVisible} does not exist.
      */
-    private boolean keyboardOpen(WebView box) {
-        WindowInsets insets = box.getRootWindowInsets();
+    private boolean keyboardOpen() {
+        View content = findViewById(android.R.id.content);
+        WindowInsets insets = content == null ? null : content.getRootWindowInsets();
         if (insets != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return insets.isVisible(WindowInsets.Type.ime());
         }
@@ -1029,6 +1058,13 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         int height = content.getHeight();
         tallestHeight = Math.max(tallestHeight, height);
         keyboardShown = tallestHeight - height > dp(120);
+        // The IME inset is authoritative where it exists, including the brief
+        // period before the window has shrunk. The native view uses the same
+        // value, so both renderers agree about the footer key's next action.
+        WindowInsets insets = content.getRootWindowInsets();
+        if (insets != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            keyboardShown = insets.isVisible(WindowInsets.Type.ime());
+        }
     }
 
     /** Shows a problem on the page, with an optional action button. */
@@ -1615,6 +1651,22 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         byte[] sent = control(bytes);
         Diagnostics.log(this, "key:" + sent.length);
         liveStream.send(sent);
+    }
+
+    /**
+     * Sends text the native view already encoded: a submitted prompt line or
+     * the keys a full-screen program asked for.
+     *
+     * <p>Modifiers are not applied again here. The view encodes Ctrl and Alt on
+     * a hardware key itself, and a submitted line is a line, not a key chord.
+     * Only its size is logged: what a user types into an agent is private.
+     */
+    private void sendTyped(byte[] bytes) {
+        if (!inputEnabled || bytes.length == 0) {
+            return;
+        }
+        Diagnostics.log(this, "input:" + bytes.length);
+        liveStream.send(bytes);
     }
 
     /**

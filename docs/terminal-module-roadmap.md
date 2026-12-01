@@ -18,8 +18,8 @@ What remains is concentrated in three places: the selection/copy UI (1.2),
 mouse encoding and paste wrapping (1.5), and combining marks and emoji (1.6).
 The feed-to-frame measurement (1.8) now has a repeatable harness and a
 hosted-emulator baseline; the XPLORE 2 numbers are still to be taken. The app is
-still on the xterm page by default; the read-only command pages can select the
-native surface behind a flag.
+still on the xterm page by default; both the read-only command pages and the
+interactive opencode page can select the native surface behind a flag.
 
 The app's terminal page currently uses a WebView and xterm.js. The extracted
 [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
@@ -86,7 +86,10 @@ without losing the terminal features the page has today.
   accessibility difference.
 - [x] The read-only command pages can select the module's `TerminalView`
   through the default-off `terminal_native` flag; xterm remains the default.
-- [ ] The app uses the module for the interactive page and by default.
+- [x] The interactive opencode page can select the same view with
+  `terminal_native=true`: typing, alternate-screen keys and paste use the
+  module's own input paths and the page's existing `LiveStream`.
+- [ ] The app uses the module for the interactive page by default.
   `PageActivity` still loads `assets/terminal.html` in a `WebView` unless the
   flag is on; xterm.js still renders every default launch.
 
@@ -149,7 +152,7 @@ state: chars, foreground, background, attributes and wrap flags per row.
 Gate: the flag exists, the baseline is recorded, and the parity checklist is
 agreed.
 
-### Decision: native read-only surface (December 2026)
+### Decision: native surface behind `terminal_native` (December 2026)
 
 The seam is `TerminalSurface` in
 [`PageActivity`](../android/app/src/main/java/io/github/mbanucu/opencodesetup/PageActivity.java).
@@ -162,23 +165,26 @@ the renderer:
   `io.github.mbanucu:android-accessible-terminal:0.3.2`, pinned exactly in the
   version catalog. It has no transitive dependencies, `minSdkVersion 24`, and
   the same GPL-3.0-or-later licence as this app.
-- `terminal_native=true` selects the native surface only when
-  `terminal_input` is false. The interactive opencode page keeps xterm until
-  Phase 3 because its keyboard, paste, raw-input and focus paths are not wired
-  to the native view yet.
-- The native view is `setReadOnly(true)` with a 5000-row history limit, fed the
-  PTY bytes unchanged. It publishes `screenText()` on the same 250 ms cadence as
-  the xterm page, and only when the text changed, so `live-output.txt` keeps its
-  shape and the screen text includes scrollback.
+- `terminal_native=true` selects the native surface for both kinds of page. A
+  page with `terminal_input=false` gets a read-only log pane; a page with
+  `terminal_input=true`, including the interactive opencode page, gets the
+  view's prompt and keys. The flag remains off by default.
+- On a read-only page the native view is `setReadOnly(true)` with a 5000-row
+  history limit. On the interactive page it is `setReadOnly(false)`, so AAT
+  publishes the editable prompt and its IME path, while the same 5000-row
+  history stays in use. Both are fed the PTY bytes unchanged and publish
+  `screenText()` on the same 250 ms cadence as the xterm page, and only when the
+  text changed, so `live-output.txt` keeps its shape and the screen text
+  includes scrollback.
 - Copy-all uses `screenText()`; the read-only native footer gets a copy key in
   the last cell. AAT's long-press selection, handles and copy remain available
   on the view itself.
 - The flag is accepted by `TerminalActivity` and by the page that offers the
   command (`InstallActivity`, `CheckActivity`, `UninstallActivity`);
   `TerminalActivity.start` forwards it, so launching a parent with
-  `--ez terminal_native true` exercises the same read-only flow on the native
-  surface. The interactive opencode launch stays on xterm even when the flag is
-  set, because `terminal_input` is true.
+  `--ez terminal_native true` exercises the same flow on the native surface.
+  The interactive opencode launch now honours the flag as well; without it the
+  page still starts on xterm.
 - `terminal_fraction` keeps working: the frame is the same view, and the native
   view's `setSizeListener` reports the grid to the existing control-port
   `resizePty` path.
@@ -195,6 +201,43 @@ the renderer:
 - `screenText()` and row accessibility nodes replace the single
   `contentDescription`; the page stops publishing an accessibility update while
   a command streams, as the xterm path already did.
+
+### Decision: native interactive page (December 2026)
+
+`terminal_native=true` plus `terminal_input=true` is now the interactive path.
+The surface contract gained the input operations, so `PageActivity` never casts
+the view to `TerminalView`:
+
+- `TerminalSurface.setInput` is a no-op for xterm, whose JS bridge already calls
+  `Screen.onInput`. `NativeTerminalSurface` points AAT's `setListener` at a
+  submitted line and `setRawInput` at alternate-screen keystrokes; both become
+  bytes on the existing `LiveStream` connection. A submitted line is sent with
+  the carriage return Termux's own Enter sends. The page's `type(byte[])` footer
+  keys keep taking their existing direct path.
+- `TerminalSurface.paste` asks the renderer to paste. On the native path this is
+  AAT's `paste(String)`: bracketed paste is wrapped when the program asked for
+  it, and the alternate screen receives the block while the primary screen joins
+  the prompt. xterm keeps the page's normalised raw bytes, as before.
+- Focus is the view's own: a tap focuses it and asks the IME up. The footer's
+  keyboard key delegates to the native surface, and both surfaces read
+  `keyboardOpen()` from the window's IME inset (`WindowInsets.Type.ime`), with
+  the old height check only as the API 24-29 fallback. The xterm `focusTerm` /
+  `blurTerm` textarea calls stay inside `XtermSurface`; the native path never
+  runs them.
+- AAT's `setSizeListener` still calls `nativeGrid`, which reports through
+  `resizePty` on the control port. The native view has no frozen grid, so
+  `fitNow` only requests layout and there is no `lockFit`/`thawFit` trim to
+  interfere with a keyboard or rotation resize.
+- Accessibility is the view's own row nodes and, on the interactive page, its
+  editable prompt. Announcements stay on, `setAccessibilityText` is still a
+  no-op for native, and copy-all still reads `screenText()`. `live-output.txt`
+  keeps the quarter-second, changed-text-only cadence.
+
+The emulator test types at the native view and asserts both input paths: one
+case submits a line on the primary screen, checks the PTY's answer in
+`live-output.txt` and resizes the running PTY; another enters the alternate
+screen and reads three raw key codes. What is not yet proved by CI is listed
+under Phase 3.
 
 `Waiting scripts`, `outputLoaded` and the xterm JavaScript bridge stay for the
 default path. Removing them is Phase 4, not this phase.
@@ -226,9 +269,9 @@ the debug build is enough.
 2. Repeat at the same two heights with `--native true`; the page logs
    `terminal:native` and reports its own `resize:` line. AAT reserves one row,
    so its fraction is measured from its own summary instead of assumed.
-3. On both surfaces exercise: typing (xterm only on the interactive page),
-   keyboard open/close and a resize broadcast or rotation, scrolling through
-   long output, selection/copy, and the accessibility dump.
+3. On both surfaces exercise: typing on the interactive page, keyboard
+   open/close and a resize broadcast or rotation, scrolling through long
+   output, selection/copy, and the accessibility dump.
 4. Compare screenshots at cell level, the published text, the resize path and
    the accessibility dump. Write the result here; do not record frame numbers
    until AAT #15 owns a budget.
@@ -493,8 +536,8 @@ footer rows, the progress strip and `live-output.txt`.
 
 - [x] Migrate the command/output pages that do not take typing (install, check,
   logs) behind the flag. `terminal_native=true` on a page with
-  `terminal_input=false` selects `NativeTerminalSurface`; the default and the
-  interactive page stay on xterm.
+  `terminal_input=false` selects `NativeTerminalSurface`; the default stays on
+  xterm, and the interactive page is covered by Phase 3.
 - [ ] Compare screenshots, the output file, resize and accessibility against the
   xterm baseline.
 - [x] Look for long-output behaviour: scrollback, copy-all, and the last line
@@ -507,7 +550,10 @@ available as the fallback.
 
 ## Phase 3 — migrate the TUI page
 
-- [ ] Enable the native surface for the interactive opencode page.
+- [x] Enable the native surface for the interactive opencode page, behind
+  `terminal_native=true`. Typing, alternate-screen keys, paste, IME focus and
+  the grid resize are wired through `PageActivity`'s existing `LiveStream` and
+  control-port paths.
 - [ ] Verify the entry page, typing, shell mode, selection/copy, scrollback,
   resize and keyboard toggling at 80x29 and 80x44.
 - [ ] Run the accessibility probe/TalkBack checks: rows, editable prompt,
@@ -516,6 +562,16 @@ available as the fallback.
 - [ ] Run a full app e2e pass and the terminal module tests.
 - [ ] Roll out the default only after the fallback has been exercised on the
   target device.
+
+State after the Phase 3 wiring (December 2026): `NativeTerminalTest` launches
+the interactive page with the flag on, types a submitted line and three
+alternate-screen keys through the native view, checks the PTY's answer in
+`live-output.txt` and resizes the running PTY; a second case proves the
+unflagged interactive launch still selects xterm. That is the emulator-side
+coverage only. The 80x29/80x44 entry-page comparison, real shell
+mode/selection/scrollback at those sizes, TalkBack duplicates, the aarch64
+release-gate run and the module's own suites remain device- or release-gated, so
+the default is still xterm.
 
 Gate: the interactive page passes without the WebView, and the fallback can be
 retired.

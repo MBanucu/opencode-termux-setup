@@ -247,11 +247,13 @@ The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
 `io.github.mbanucu:android-accessible-terminal` (0.3.2 is the pinned release).
-The app links it behind the default-off `terminal_native` flag on the read-only
-command pages; xterm.js remains the default and still renders the interactive
-opencode page. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
-is the plan for the remaining phases. That repository at the pinned version is
-the corresponding source for the library.
+The app links it behind the default-off `terminal_native` flag: the read-only
+command pages get its log pane, and the interactive opencode page gets its
+editable prompt, native keyboard/raw-input path and bracketed paste. xterm.js
+remains the default and still renders every launch unless the flag is set.
+[`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md) is the plan
+for the remaining phases. That repository at the pinned version is the
+corresponding source for the library.
 
 ## Licence
 
