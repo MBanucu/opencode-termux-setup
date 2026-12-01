@@ -321,10 +321,14 @@ public final class NativeTerminalTest {
 
         int[] expected;
         try (TestMilestones.Step ignored = TestMilestones.step("window shortened under the command")) {
+            // Only the broadcast's own event counts: the page may have re-fit
+            // once after its first layout, and that older event is not the
+            // resize this step asked for.
+            long resizeMark = events.length();
             context.sendBroadcast(new Intent(TerminalActivity.ACTION_RESIZE)
                     .setPackage(context.getPackageName())
                     .putExtra("resize_fraction", 0.3f));
-            expected = awaitResize(mark);
+            expected = awaitResize(resizeMark);
         }
 
         int[] after;
