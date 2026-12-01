@@ -159,7 +159,7 @@ the renderer:
 
 - `XtermSurface` is the unchanged `WebView` and is the default for every launch.
 - `NativeTerminalSurface` wraps
-  `io.github.mbanucu:android-accessible-terminal:0.3.0`, pinned exactly in the
+  `io.github.mbanucu:android-accessible-terminal:0.3.2`, pinned exactly in the
   version catalog. It has no transitive dependencies, `minSdkVersion 24`, and
   the same GPL-3.0-or-later licence as this app.
 - `terminal_native=true` selects the native surface only when

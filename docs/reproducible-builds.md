@@ -20,7 +20,7 @@ in the source.
 Everything else is already deterministic in this project:
 
 - **Three dependencies, pinned exactly.** `termux-run-command:0.1.0`,
-  `termux-result:0.1.0` and `android-accessible-terminal:0.3.0` come from Maven
+  `termux-result:0.1.0` and `android-accessible-terminal:0.3.2` come from Maven
   Central by their fixed coordinates, so no range or drift can choose a
   different byte. (The androidTest APK also has dependencies, pinned by
   `android/app/gradle.lockfile`; it never enters the release APK.)

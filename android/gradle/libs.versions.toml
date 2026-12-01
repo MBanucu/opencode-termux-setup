@@ -17,7 +17,7 @@ termux-result = "0.1.0"
 # The native accessible terminal, behind the terminal_native flag on read-only
 # pages.  AAR, no transitive dependencies, minSdk 24, GPL-3.0-or-later - the
 # same licence as this app, so the combined work stays GPL-3.0-or-later.
-android-accessible-terminal = "0.3.0"
+android-accessible-terminal = "0.3.2"
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
 # wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
 # build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log

@@ -87,7 +87,7 @@ reports `opencode --version` back.
   (the wrapper and the distribution SHA-256 live in
   `android/gradle/wrapper/gradle-wrapper.properties`)
 - Three runtime dependencies, pinned exactly: the two Termux RUN_COMMAND
-  artifacts and `android-accessible-terminal:0.3.0` (GPL-3.0-or-later, no
+  artifacts and `android-accessible-terminal:0.3.2` (GPL-3.0-or-later, no
   transitive dependencies); all come from Maven Central at fixed coordinates
 - The default terminal is xterm.js 5.5.0 (MIT), vendored under
   `app/src/main/assets/` with its licence and loaded from

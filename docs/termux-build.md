@@ -200,10 +200,10 @@ The app APK has exactly three runtime dependencies, all pinned exactly:
 | --- | --- | --- |
 | `io.github.mbanucu:termux-run-command:0.1.0` | AAR | `TermuxCommand` builds the `RUN_COMMAND` intent |
 | `io.github.mbanucu:termux-result:0.1.0` | JAR | `TermuxResult`/`TermuxResultDispatcher` parse the answer |
-| `io.github.mbanucu:android-accessible-terminal:0.3.0` | AAR | the native `TerminalView` behind `terminal_native` |
+| `io.github.mbanucu:android-accessible-terminal:0.3.2` | AAR | the native `TerminalView` behind `terminal_native` |
 
 They are published from `MBanucu/termux-adb-bridge` tag `v0.1.0` and
-`MBanucu/android-accessible-terminal` tag `v0.3.0`, and resolved from Maven
+`MBanucu/android-accessible-terminal` tag `0.3.2`, and resolved from Maven
 Central, a host fdroiddata's source scanner knows. The native terminal brings
 no transitive dependencies, is GPL-3.0-or-later like the app, and requires
 `minSdk 24`, which is this app's floor. The first AAR exposes the JAR as an `api`
