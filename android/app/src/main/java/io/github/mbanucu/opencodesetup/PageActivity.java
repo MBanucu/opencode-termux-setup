@@ -1111,7 +1111,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private void copy(String text) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("opencode-setup", text));
+            clipboard.setPrimaryClip(ClipData.newPlainText("opencode-termux-setup", text));
         }
     }
 

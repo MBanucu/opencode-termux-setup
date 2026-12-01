@@ -149,6 +149,18 @@ changelog="$fastlane/changelogs/$code.txt"
 [ -s "$changelog" ] && pass "changelog/changelogs/$code.txt exists" ||
     fail "missing $changelog for versionCode $code"
 
+echo "app name parity"
+recipe_name=$(sed -n 's/^AutoName: \(.*\)/\1/p' "$yml" | head -1)
+listing_title=$(tr -d '\r\n' <"$fastlane/title.txt")
+resource_name=$(sed -n 's/.*<string name="app_name">\(.*\)<\/string>.*/\1/p' \
+    "$root/android/app/src/main/res/values/strings.xml" | head -1)
+[ -n "$listing_title" ] && [ "$recipe_name" = "$listing_title" ] &&
+    pass "AutoName matches the fastlane title ($listing_title)" ||
+    fail "AutoName '$recipe_name' != fastlane title '$listing_title'"
+[ -n "$listing_title" ] && [ "$resource_name" = "$listing_title" ] &&
+    pass "app_name matches the fastlane title ($listing_title)" ||
+    fail "app_name '$resource_name' != fastlane title '$listing_title'"
+
 echo "fastlane limits"
 check_len() {
     local path="$1" limit="$2" label="$3"

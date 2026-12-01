@@ -73,7 +73,7 @@ commits API.
 ## Merge request text
 
 ```markdown
-New app: opencode-setup (io.github.mbanucu.opencodesetup)
+New app: opencode-termux-setup (io.github.mbanucu.opencodesetup)
 
 Setup companion for opencode in Termux. Upstream ships glibc/musl-only binaries
 and Termux is Bionic, so the app detects Termux, names the third-party apt
@@ -117,7 +117,8 @@ in [freebuff-native](https://github.com/MBanucu/freebuff-native-termux):
   must exist for that `versionCode`. (`2` is the current release.)
 - `bash test/fdroid-metadata-test.sh` checks the fields that can be checked
   without fdroidserver: app id agreement, version parity, tag existence, summary
-  presence and length limits, changelog presence, and YAML parseability. On a
+  presence and length limits, app-name parity between `AutoName`, `app_name` and
+  the fastlane title, changelog presence, and YAML parseability. On a
   pull request a missing `android-v*` tag is printed as a `warn` and does not
   fail the check, because the tag is created with the release; on `main` and on
   tag pushes the same state fails. The PR job is named `F-Droid metadata`.
