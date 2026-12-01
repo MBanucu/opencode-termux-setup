@@ -202,14 +202,19 @@ default path. Removing them is Phase 4, not this phase.
 The main agent records this on the target phone. It is not claimed by the
 change that added the native surface.
 
-1. Install the app and the test APK from the same CI artifact set, then open a
-   read-only terminal page with xterm and with a probe that fills the grid:
-   `terminal_command='seq 1 200; stty size'`, `terminal_fraction` adjusted until
-   `tail:{"cols":80,...}` reports 29 rows, then 44 rows. Save the screenshot,
-   `live-output.txt`, the reported grid and the fractions used.
+The terminal page is not exported, so adb cannot start it as `shell`. Use the
+debug APK and test APK from the same CI artifact set (`assembleDebug` and
+`assembleDebugAndroidTest`) and `run-as`; the F-Droid release APK is not
+debuggable and reaches the page only through the app's own buttons, which do
+not set the flag. This is a grid and text baseline, not a frame measurement,
+so the debug build is enough.
+
+1. xterm: adjust `frac` until `events.log` reports
+   `resize:{"cols":80,"rows":29,...}`, then 44 rows. Save the screenshot, the
+   output file, the `resize:` line and the fraction used.
 2. Repeat at the same two fractions with `--ez terminal_native true`; the page
-   logs `terminal:native` and `resize:{"cols":80,...}`. Save the screenshot, the
-   output file and the fractions.
+   logs `terminal:native` and its own `resize:` line. Save the same four
+   things.
 3. On both surfaces exercise: typing (xterm only on the interactive page),
    keyboard open/close and a resize broadcast or rotation, scrolling through
    long output, selection/copy, and `uiautomator dump` for the accessibility
@@ -218,36 +223,55 @@ change that added the native surface.
    the accessibility dump. Write the result here; do not record frame numbers
    until AAT #15 owns a budget.
 
-The direct launches, so the clipboard and the files are the phone's own:
+The direct launches, so the clipboard and the files are the phone's own. The
+exported launcher page is started first so the app is in the foreground when
+`run-as` starts the non-exported terminal:
 
 ```bash
 pkg=io.github.mbanucu.opencodesetup
-# xterm: adjust F29 / F44 until the page reports 80x29 / 80x44
-adb shell am start -n "$pkg/.TerminalActivity" \
-  -e terminal_command 'seq 1 200; stty size' \
-  -e terminal_label baseline -e terminal_description '' \
-  -e terminal_title 'baseline xterm' -e terminal_font 8 \
-  --ef terminal_fraction F29 --ez terminal_native false \
+files="/sdcard/Android/data/$pkg/files"
+# Adjust until events.log reports 80x29, then 80x44.
+frac=0.55
+
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
+  -e terminal_command 'seq 1 200' \
+  -e terminal_label baseline -e terminal_description - \
+  -e terminal_title baseline-xterm -e terminal_font 8 \
+  --ef terminal_fraction "$frac" --ez terminal_native false \
   -e screen_file baseline-xterm-80x29.txt
-adb shell cat "/sdcard/Android/data/$pkg/files/baseline-xterm-80x29.txt"
+sleep 6
+adb shell cat "$files/baseline-xterm-80x29.txt"
+adb shell grep 'resize:' "$files/events.log" | tail -3
 adb exec-out screencap -p > baseline-xterm-80x29.png
 # repeat with the fraction that reports 80x44, writing baseline-xterm-80x44.*
 
 # native: same page, different renderer
-adb shell am start -n "$pkg/.TerminalActivity" \
-  -e terminal_command 'seq 1 200; stty size' \
-  -e terminal_label baseline -e terminal_description '' \
-  -e terminal_title 'baseline native' -e terminal_font 8 \
-  --ef terminal_fraction F29 --ez terminal_native true \
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
+  -e terminal_command 'seq 1 200' \
+  -e terminal_label baseline -e terminal_description - \
+  -e terminal_title baseline-native -e terminal_font 8 \
+  --ef terminal_fraction "$frac" --ez terminal_native true \
   -e screen_file baseline-native-80x29.txt
-adb shell cat "/sdcard/Android/data/$pkg/files/baseline-native-80x29.txt"
+sleep 6
+adb shell cat "$files/baseline-native-80x29.txt"
+adb shell grep 'resize:' "$files/events.log" | tail -3
 adb exec-out screencap -p > baseline-native-80x29.png
 # repeat with the same 80x44 fraction, writing baseline-native-80x44.*
 ```
 
+`terminal_fraction` and `terminal_native` are read when the page is created, so
+each run force-stops first; a reused page would keep the previous height and
+renderer. If `run-as` says the package is not debuggable, the release APK is
+installed instead of the CI debug one.
+
 `terminal_native` is also accepted on `CheckActivity`, `InstallActivity` and
 `UninstallActivity` and forwarded to their terminal page, which is the path a
-phone test uses for the real install/check flow.
+phone test uses for the real install/check flow. Those pages are not exported
+either, so the same `run-as` rule applies.
 
 ## Phase 1 — terminal behavior
 
