@@ -1,21 +1,24 @@
 name: e2e-arm64
 
 # The full e2e gate, on the only hardware that can run it: a real aarch64
-# Android device with Termux. It runs when a GitHub release is published, and on
-# manual dispatch; the ref is the release tag, so the tree that is tested is the
-# tree that was released.
+# Android device with Termux. It runs on a `v*` tag push and on manual dispatch
+# of such a tag. The ref is the tag, so the tree that is tested is the tree that
+# may be released; the release must not be created until the run for that tag is
+# green.
 #
 # It deliberately does NOT run on pull requests or on every push to main. The
 # runner is the maintainer's daily phone: a run wakes and unlocks it and removes
-# and reinstalls the real opencode package. Release-time is when that cost buys
-# a verdict, and a release is the only event whose failure must block shipping.
-# A consequence is that this job cannot be a required status check in branch
-# protection: those apply to pull requests, where this job never runs.
+# and reinstalls the real opencode package. A release tag is when that cost buys
+# a verdict: the gate runs before publication, and its result decides whether
+# the release is created at all. A consequence is that this job cannot be a
+# required status check in branch protection: those apply to pull requests,
+# where this job never runs.
 #
 # A missing or offline runner leaves the job queued - blocked, never green -
-# which is the intended signal. Do not add `continue-on-error`, a
-# `runs-on: ubuntu-*` fallback, or an `if:` that skips the job when the runner
-# is absent: any of those would turn a missing device into a passing gate.
+# which is the intended signal: a queued or red run means the release waits.
+# Do not add `continue-on-error`, a `runs-on: ubuntu-*` fallback, or an `if:`
+# that skips the job when the runner is absent: any of those would turn a
+# missing device into a passing gate.
 #
 # The runner is a phone or board that is itself the device under test. It needs:
 #   * `uname -m` = aarch64, Termux with allow-external-apps=true;
@@ -28,8 +31,9 @@ name: e2e-arm64
 # aarch64 ELF and install.sh refuses any other uname -m.
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -48,6 +52,24 @@ jobs:
     runs-on: [self-hosted, android-arm64]
     timeout-minutes: 180
     steps:
+      # A manual dispatch can select any branch. A branch cannot vouch for a
+      # tag, so fail the run instead of testing main and reporting a green gate
+      # for a tag that was never run. The step is not conditional: a push only
+      # reaches this workflow for `v*` tags anyway.
+      - name: Require a v* tag
+        env:
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          [ "$REF_TYPE" = tag ] || {
+            echo "::error::e2e-arm64 must run for a tag, not a $REF_TYPE ($REF)"; exit 1;
+          }
+          case "$REF" in
+            refs/tags/v*) ;;
+            *) echo "::error::e2e-arm64 requires a refs/tags/v* ref, got $REF"; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v4
 
       # adb-harness (discovery) and test-timings (ETA, history, steps) are one
@@ -165,7 +187,7 @@ jobs:
       # each phase reports its exact test count, so a skipped install group
       # cannot look like a pass.
       # Recording is the default. A full run on the phone is the evidence a PR
-      # cannot produce, so it is kept on the release rather than skipped.
+      # cannot produce, so it is kept with the tag run rather than skipped.
       - name: Full e2e suite
         env:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
@@ -179,8 +201,8 @@ jobs:
             rm -f "$RUNNER_TEMP/keepawake.pid"
           fi
 
-      # The suite checks its own run folder, but say it again here so the
-      # release log names the artifact the uploaded recording must be.
+      # The suite checks its own run folder, but say it again here so the tag
+      # run's log names the artifact the uploaded recording must be.
       - name: Check the screenstream run
         if: success()
         env:
