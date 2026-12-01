@@ -14,6 +14,9 @@ Verified on the device this repo was written on:
 | Installed | `opencode v2.4.2` (native Bionic, ~209 MB) |
 | Command | `$PREFIX/bin/opencode` |
 
+The setup projects span several repositories; [`docs/workspace.md`](docs/workspace.md)
+maps which repository owns which layer, the CI jobs, and the release checklist.
+
 ## Quick install
 
 ```bash
