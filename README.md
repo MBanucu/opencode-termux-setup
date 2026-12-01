@@ -258,3 +258,5 @@ corresponding source for the library.
 ## Licence
 
 This repository — `install.sh`, `uninstall.sh`, the documentation and the Android app under `android/` — is **GPL-3.0-or-later**. The full text is in [`LICENSE`](LICENSE). opencode and the packages built by bd-loser/opencode-bionic keep their own MIT licence; neither is redistributed here.
+
+The release history is in [`CHANGELOG.md`](CHANGELOG.md).

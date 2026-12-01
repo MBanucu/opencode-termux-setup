@@ -1,0 +1,73 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions
+follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The interactive terminal page is drawn by the native `TerminalView` from
+  [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
+  instead of a `WebView`: TalkBack gets one node per drawn row, an editable
+  prompt, selection with copy and copy-all, and touch scrollback (#41, #48, #50).
+- The install, check and log pages use the terminal's read-only mode: they
+  publish rows, follow output unless you scroll away and offer copy, without
+  opening a keyboard (#42).
+
+### Changed
+
+- The native surface is the default for the interactive opencode page.
+  `terminal_native=false` still selects xterm.js until the fallback is removed
+  (#50).
+
+### Deprecated
+
+- The xterm.js fallback is deprecated. It stays selectable through this release
+  and is removed once the native page has been the default for two consecutive
+  releases and at least 30 days (#50).
+
+### Fixed
+
+- A command's result returns to the page that started it, instead of whichever
+  terminal page was opened last (#49).
+
+## [0.2.0] - 2026-11-19
+
+### Added
+
+- Every confirmed action opens a full-screen terminal page that streams
+  Termux's output, with **Copy output** and **Cancel** in the footer.
+- **Check setup** gets its own page and reports the installed version through
+  that terminal instead of printing into the start screen.
+- Install and uninstall keep their consent screens, then hand the command to
+  the terminal page, so the decisions stay short and the output gets the screen.
+- The terminal is rendered by xterm.js, so Termux's colours and progress bars
+  survive; its newest line always stays inside the visible area.
+
+### Changed
+
+- The project is licensed GPL-3.0-or-later (`603d836`).
+
+### Fixed
+
+- The published APK is signed and installs on Android 15; 0.1.0 shipped
+  unsigned and could not be installed at all.
+
+## [0.1.0] - 2026-11-19
+
+### Added
+
+- One-tap installer: it detects Termux, names the repository that will be
+  added, shows the download budget and installs opencode after consent, then
+  reports the installed version.
+- When Termux refuses the command, the app copies the
+  `allow-external-apps=true` line that unblocks it.
+- No INTERNET permission: Termux performs the download the app describes.
+- CI builds a debug-signed APK for testing and proves the release build is
+  reproducible by comparing two runs byte for byte.
+
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.1.0
