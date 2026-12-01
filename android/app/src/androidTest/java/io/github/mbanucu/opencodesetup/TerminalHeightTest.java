@@ -72,7 +72,7 @@ public final class TerminalHeightTest {
                     .putExtra("terminal_title", "Height probe"));
 
             boolean drawn = FileWatcher.await(screen,
-                    value -> value.contains("line 300 of 300"), SHORT);
+                    () -> readAll(screen).contains("line 300 of 300"), SHORT);
             assertTrue("the filled terminal published its last line at " + fraction, drawn);
             String last = lastNonEmptyLine(readAll(screen));
             assertTrue("the last line of a full terminal is readable at " + fraction
