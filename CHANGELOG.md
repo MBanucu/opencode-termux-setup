@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
 ### Added
 
 - The interactive terminal page is drawn by the native `TerminalView` from
@@ -68,6 +70,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.1.0

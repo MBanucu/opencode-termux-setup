@@ -1,0 +1,6 @@
+The terminal page is now native: every drawn row is an accessibility node, with
+an editable prompt, selection and copy, and touch scrollback.
+
+- Install, check and log pages use the readable read-only terminal.
+- xterm.js stays behind terminal_native=false until a later release.
+- A command's result returns to the page that started it.
