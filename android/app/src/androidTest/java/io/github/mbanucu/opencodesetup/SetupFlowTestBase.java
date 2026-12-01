@@ -81,6 +81,13 @@ public abstract class SetupFlowTestBase {
             Pattern.compile("^(Install|Reinstall) opencode$");
 
     /**
+     * The shared home marker. The framework renders section titles with
+     * {@code setAllCaps(true)}, so the accessibility node says "TERMUX
+     * READINESS"; match it without depending on that presentation detail.
+     */
+    static final Pattern HOME_MARKER = Pattern.compile("(?i)^termux readiness$");
+
+    /**
      * What the adb check still writes to {@code last-result.txt}. The visible
      * check uses the framework's status parser, but {@code AdbCommandActivity}
      * keeps the old human-readable contract.
@@ -167,10 +174,10 @@ public abstract class SetupFlowTestBase {
      * home, which is the state the next action needs.
      */
     void bringToFront() throws Exception {
-        // "Termux readiness" is the home marker: it is the first card, so it
-        // is on screen even when the page has been scrolled to its actions,
+        // The readiness section is the home marker: it is the first card, so
+        // it is on screen even when the page has been scrolled to its actions,
         // and no other shared screen carries it.
-        if (!device.hasObject(By.text("Termux readiness"))) {
+        if (!device.hasObject(By.text(HOME_MARKER))) {
             long mark = eventsMark();
             InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
                     new Intent(Intent.ACTION_MAIN)
@@ -180,7 +187,7 @@ public abstract class SetupFlowTestBase {
             awaitPage(mark, "MainActivity", SHORT);
         }
         assertTrue("the app is in the foreground, on the shared home: " + diagnosis(),
-                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
+                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
     }
 
     /**

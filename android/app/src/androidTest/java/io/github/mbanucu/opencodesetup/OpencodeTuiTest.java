@@ -313,7 +313,7 @@ public final class OpencodeTuiTest {
      * the page that carries "Open opencode".
      */
     private static void bringTheMainPageToFront(UiDevice device, File events) throws Exception {
-        if (!device.hasObject(By.text("Termux readiness"))) {
+        if (!device.hasObject(By.text(SetupFlowTestBase.HOME_MARKER))) {
             long mark = events.length();
             InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
                     new Intent(Intent.ACTION_MAIN)

@@ -89,7 +89,8 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("the glibc-only upstream is explained",
                 sourceText.contains("glibc-only"));
 
-        reveal("Termux will run exactly:");
+        // The framework renders this section title in all caps.
+        revealMatches("(?i)^termux will run exactly:$");
         UiObject2 command = device.findObject(By.textContains("install.sh"));
         assertNotNull("the exact command is shown", command);
         assertTrue("the preview is the installer command",
@@ -102,7 +103,7 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertNotNull("the consent offers a cancel action", cancel);
         cancel.click();
         assertTrue("cancel returns to the shared home",
-                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
+                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("no Termux window was opened by cancelling",
                 !device.hasObject(By.pkg(TERMUX)));
     }
@@ -174,7 +175,7 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         reveal("Cancel");
         device.findObject(By.text("Cancel")).click();
         assertTrue("cancel returns to the shared home",
-                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
+                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("reading the page sends nothing", !device.hasObject(By.pkg(TERMUX)));
     }
 }

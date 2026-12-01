@@ -58,7 +58,7 @@ public final class PermissionDeniedTest {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                                 | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         assertTrue("the app starts on the shared home",
-                device.wait(Until.hasObject(By.text("Termux readiness")), 20_000));
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), 20_000));
     }
 
     @Test
@@ -95,7 +95,7 @@ public final class PermissionDeniedTest {
         // reading it top-down again.
         device.waitForIdle(1_000);
         assertTrue("the app stays on the shared home",
-                device.wait(Until.hasObject(By.text("Termux readiness")), SHORT));
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), SHORT));
         assertTrue("the permission is still reported as missing",
                 device.wait(Until.hasObject(By.text("Missing")), SHORT));
         reveal("RUN_COMMAND permission");

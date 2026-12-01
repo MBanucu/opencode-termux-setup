@@ -186,7 +186,7 @@ public final class NativeTerminalTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 
         assertTrue("the shared home starts",
-                device.wait(Until.hasObject(By.text("Termux readiness")), AWAIT));
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), AWAIT));
         reveal("Open opencode");
         UiObject2 open = device.wait(Until.findObject(By.text("Open opencode")), AWAIT);
         assertNotNull("the shared home offers the app's opencode action", open);
