@@ -3,8 +3,9 @@
 # Checks the release re-sign script without a keystore, an APK, or a network.
 #
 # The real signing path is exercised by the release checklist with the project
-# key; this test only proves the script parses, documents its flags, and refuses
-# the inputs that must never reach apksigner or gh.
+# key; this test proves the script parses, documents its flags, refuses the
+# inputs that must never reach apksigner or gh, and selects the release gate
+# runs from fixtures with a fake gh on PATH.
 
 set -euo pipefail
 
@@ -19,9 +20,15 @@ fi
 
 help=$("$script" --help)
 for expected in --apk --version --keystore --alias --storepass --keypass \
-                --expected-fingerprint --force; do
+                --expected-fingerprint --force --skip-gate; do
     if ! grep -q -- "$expected" <<<"$help"; then
         printf 'release-sign-test: --help does not mention %s\n' "$expected" >&2
+        exit 1
+    fi
+done
+for expected in 'android.yml' 'e2e-arm64.yml' 'completed' 'successful'; do
+    if ! grep -q -- "$expected" <<<"$help"; then
+        printf 'release-sign-test: --help does not describe the default gate (%s)\n' "$expected" >&2
         exit 1
     fi
 done
@@ -52,7 +59,7 @@ printf 'not a keystore\n' > "$inside_keystore"
 
 if output=$("$script" --apk "$tmp/input.apk" --version 0.0.0 \
         --keystore "$inside_keystore" --alias test \
-        --storepass test --keypass test 2>&1); then
+        --storepass test --keypass test --skip-gate 2>&1); then
     printf 'release-sign-test: keystore inside the repository was accepted\n' >&2
     exit 1
 fi
@@ -69,7 +76,7 @@ printf 'secret\n' > "$inside_pass"
 
 if output=$("$script" --apk "$tmp/input.apk" --version 0.0.0 \
         --keystore "$tmp/outside.keystore" --alias test \
-        --storepass-file "$inside_pass" --keypass test 2>&1); then
+        --storepass-file "$inside_pass" --keypass test --skip-gate 2>&1); then
     printf 'release-sign-test: password file inside the repository was accepted\n' >&2
     exit 1
 fi
@@ -80,5 +87,227 @@ case "$output" in
         exit 1
         ;;
 esac
+
+# The gate fixtures use a temporary repository and tag, so the real checkout is
+# never tagged. The script is copied there so its repository-relative checks use
+# the fixture root.
+gate_repo=$tmp/gate-repo
+mkdir -p "$gate_repo/tools"
+cp "$script" "$gate_repo/tools/release-sign.sh"
+git init -q --initial-branch=main "$gate_repo"
+git -C "$gate_repo" config user.name "release-sign test"
+git -C "$gate_repo" config user.email "release-sign@example.invalid"
+printf 'gate fixture\n' > "$gate_repo/README"
+git -C "$gate_repo" add README tools/release-sign.sh
+git -C "$gate_repo" commit -q -m "gate fixture"
+git -C "$gate_repo" tag v0.0.0
+gate_script=$gate_repo/tools/release-sign.sh
+gate_commit=$(git -C "$gate_repo" rev-parse HEAD)
+
+fakebin=$tmp/bin
+mkdir -p "$fakebin"
+cat > "$fakebin/gh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[ "${1:-}" = run ] && [ "${2:-}" = list ] || {
+    printf 'fake gh: unexpected command: %s\n' "$*" >&2
+    exit 2
+}
+workflow=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --workflow)
+            workflow=$2
+            shift 2
+            ;;
+        *)
+            shift
+            ;;
+    esac
+done
+printf '%s\n' "$workflow" >> "${GH_CALL_LOG:?}"
+case "$workflow" in
+    android.yml) cat "${GH_FIXTURES:?}/android.tsv" ;;
+    e2e-arm64.yml) cat "${GH_FIXTURES:?}/e2e.tsv" ;;
+    *)
+        printf 'fake gh: unexpected workflow: %s\n' "$workflow" >&2
+        exit 2
+        ;;
+esac
+EOF
+chmod +x "$fakebin/gh"
+
+last_output=''
+last_status=0
+
+run_sign() {
+    local status
+    set +e
+    last_output=$(PATH="$fakebin:$PATH" \
+        GH_CALL_LOG="$fixtures/calls.log" GH_FIXTURES="$fixtures" \
+        bash "$gate_script" \
+        --apk "$tmp/missing.apk" --version 0.0.0 \
+        --keystore "$tmp/outside.keystore" --alias test \
+        --storepass test --keypass test --repo example/repo "$@" 2>&1)
+    status=$?
+    set -e
+    last_status=$status
+}
+
+expect_status() {
+    local expected=$1 label=$2
+    if [ "$last_status" -eq "$expected" ]; then
+        return 0
+    fi
+    printf 'release-sign-test: %s: expected exit %s, got %s\n%s\n' \
+        "$label" "$expected" "$last_status" "$last_output" >&2
+    exit 1
+}
+
+expect_contains() {
+    local needle=$1 label=$2
+    if grep -Fq -- "$needle" <<<"$last_output"; then
+        return 0
+    fi
+    printf 'release-sign-test: %s: output does not contain %s\n%s\n' \
+        "$label" "$needle" "$last_output" >&2
+    exit 1
+}
+
+expect_not_contains() {
+    local needle=$1 label=$2
+    if grep -Fq -- "$needle" <<<"$last_output"; then
+        printf 'release-sign-test: %s: output unexpectedly contains %s\n%s\n' \
+            "$label" "$needle" "$last_output" >&2
+        exit 1
+    fi
+}
+
+new_fixtures() {
+    local name=$1
+    fixtures=$tmp/fixtures-$name
+    rm -rf "$fixtures"
+    mkdir -p "$fixtures"
+    : > "$fixtures/android.tsv"
+    : > "$fixtures/e2e.tsv"
+    : > "$fixtures/calls.log"
+}
+
+add_run() {
+    local file=$1 id=$2 branch=$3 sha=$4 event=$5 status=$6 conclusion=$7 url=$8
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$id" "$branch" "$sha" "$event" "$status" "$conclusion" "$url" \
+        >> "$fixtures/$file.tsv"
+}
+
+# A successful run on the android-v tag is enough for android; e2e must use the
+# v* tag, even when an android-v run for the same commit is also present.
+new_fixtures green
+add_run android 101 v0.0.0 "$gate_commit" push completed failure \
+    https://github.com/example/repo/actions/runs/101
+add_run android 102 android-v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/102
+add_run e2e 202 android-v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/202
+add_run e2e 201 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/201
+run_sign
+expect_status 1 "green gate continues to the APK check"
+expect_contains "gate: android run 102" "android accepts the android-v tag run"
+expect_contains "gate: e2e-arm64 run 201" "e2e prefers the v* tag run"
+expect_not_contains "gate: e2e-arm64 run 202" "e2e does not select the android-v run"
+expect_contains "gate: android and e2e-arm64 are green" "both gates are reported green"
+expect_contains "APK not found" "only the missing test APK stops the green path"
+
+new_fixtures red
+add_run android 301 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/301
+add_run e2e 302 v0.0.0 "$gate_commit" push completed failure \
+    https://github.com/example/repo/actions/runs/302
+run_sign
+expect_status 1 "a red e2e run fails the gate"
+expect_contains "https://github.com/example/repo/actions/runs/302" "red gate prints the run URL"
+expect_contains "$gate_commit" "red gate prints the commit"
+expect_contains "completed/failure" "red gate prints the conclusion"
+
+new_fixtures queued
+add_run android 401 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/401
+add_run e2e 402 v0.0.0 "$gate_commit" push queued '' \
+    https://github.com/example/repo/actions/runs/402
+run_sign
+expect_status 1 "a queued e2e run fails the gate"
+expect_contains "https://github.com/example/repo/actions/runs/402" "queued gate prints the run URL"
+expect_contains "queued" "queued gate prints the status"
+expect_contains "$gate_commit" "queued gate prints the commit"
+
+new_fixtures cancelled
+add_run android 411 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/411
+add_run e2e 412 v0.0.0 "$gate_commit" push completed cancelled \
+    https://github.com/example/repo/actions/runs/412
+run_sign
+expect_status 1 "a cancelled e2e run fails the gate"
+expect_contains "https://github.com/example/repo/actions/runs/412" "cancelled gate prints the run URL"
+expect_contains "completed/cancelled" "cancelled gate prints the conclusion"
+
+new_fixtures missing
+add_run android 501 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/501
+run_sign
+expect_status 1 "a missing e2e run fails the gate"
+expect_contains "no green e2e-arm64.yml run for v0.0.0 at commit $gate_commit" \
+    "missing gate names the workflow and commit"
+expect_contains "no runs returned for this commit" "missing gate says no run was returned"
+
+new_fixtures wrong-commit
+other_commit=0123456789abcdef0123456789abcdef01234567
+add_run android 601 v0.0.0 "$other_commit" push completed success \
+    https://github.com/example/repo/actions/runs/601
+add_run e2e 602 v0.0.0 "$other_commit" push completed success \
+    https://github.com/example/repo/actions/runs/602
+run_sign
+expect_status 1 "a run for another commit fails the gate"
+expect_contains "headSha $other_commit != $gate_commit" "wrong commit is named in the error"
+expect_contains "$gate_commit" "wrong-commit error prints the expected commit"
+expect_contains "https://github.com/example/repo/actions/runs/601" "wrong-commit error prints the run URL"
+
+new_fixtures wrong-ref
+add_run android 701 main "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/701
+add_run android 702 v0.0.0 "$gate_commit" pull_request completed success \
+    https://github.com/example/repo/actions/runs/702
+add_run e2e 703 main "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/703
+run_sign
+expect_status 1 "runs for main and a pull request fail the gate"
+expect_contains "event pull_request is not a tag push or dispatch" "pull request run is rejected"
+expect_contains "ref main is not one of" "main run is rejected"
+expect_contains "https://github.com/example/repo/actions/runs/702" "wrong-ref error prints the PR run URL"
+
+new_fixtures skip
+run_sign --skip-gate
+expect_status 1 "skip-gate continues to the APK check"
+expect_contains "release gate bypassed with --skip-gate" "skip-gate prints the emergency warning"
+expect_contains "APK not found" "skip-gate does not query the release runs"
+if [ -s "$fixtures/calls.log" ]; then
+    printf 'release-sign-test: --skip-gate still called gh\n' >&2
+    exit 1
+fi
+
+# gh is required by default, but --skip-gate must not require it.
+minbin=$tmp/minbin
+mkdir -p "$minbin"
+ln -s "$(command -v dirname)" "$minbin/dirname"
+ln -s "$(command -v readlink)" "$minbin/readlink"
+set +e
+last_output=$(env PATH="$minbin" "$BASH" "$script" \
+    --apk "$tmp/missing.apk" --version 0.0.0 \
+    --keystore "$tmp/outside.keystore" --alias test \
+    --storepass test --keypass test --repo example/repo 2>&1)
+last_status=$?
+set -e
+expect_status 1 "a missing gh fails the default gate"
+expect_contains "gh is not on PATH" "missing gh error names gh"
 
 printf 'release-sign-test: ok\n'
