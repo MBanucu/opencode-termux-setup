@@ -72,6 +72,8 @@ public final class OpencodeTuiTest {
 
     private static final String PACKAGE = "io.github.mbanucu.opencodesetup";
     private static final String PERMISSION = "com.termux.permission.RUN_COMMAND";
+    /** The native terminal's view class; the TUI no longer runs in a WebView. */
+    private static final String NATIVE_VIEW = "io.github.mbanucu.terminal.TerminalView";
     /** The TUI keeps drawing, so the screen has to grow before the wait is over. */
     private static final long AWAIT = 30_000;
     /** A screen change: a page opens, a button appears. */
@@ -140,6 +142,11 @@ public final class OpencodeTuiTest {
             tap(device, "Open opencode", "the action that starts the TUI");
             awaitPage(events, started, "TerminalActivity");
             tuiOpen = true;
+            boolean nativePage = FileWatcher.await(events,
+                    () -> since(events, started).contains("terminal:native"), SHORT);
+            assertTrue("the TUI page uses the native surface by default", nativePage);
+            assertFalse("the TUI page fell back to xterm",
+                    since(events, started).contains("terminal:xterm"));
             String shown = awaitScreen(screen, text -> visible(text) > 20);
 
             assertFalse("opencode is not installed, so no TUI could be drawn: install it first",
@@ -222,8 +229,9 @@ public final class OpencodeTuiTest {
 
     /** Puts the cursor in the terminal, so a keystroke has somewhere to land. */
     private static void focusTerminal(UiDevice device) {
-        UiObject2 terminal = device.wait(Until.findObject(By.clazz("android.webkit.WebView")), SHORT);
-        assertNotNull("the terminal is not on screen, so there is nothing to type into", terminal);
+        UiObject2 terminal = device.wait(Until.findObject(By.clazz(NATIVE_VIEW)), SHORT);
+        assertNotNull("the native terminal is not on screen, so there is nothing to type into",
+                terminal);
         terminal.click();
     }
 
@@ -240,7 +248,7 @@ public final class OpencodeTuiTest {
      */
     private static void leaveTheTui(UiDevice device, File screen, Context context) {
         try {
-            UiObject2 terminal = device.findObject(By.clazz("android.webkit.WebView"));
+            UiObject2 terminal = device.findObject(By.clazz(NATIVE_VIEW));
             if (terminal == null) {
                 Diagnostics.log(context, "tui: nothing to close");
                 return;
