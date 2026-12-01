@@ -199,10 +199,12 @@ the renderer:
 `Waiting scripts`, `outputLoaded` and the xterm JavaScript bridge stay for the
 default path. Removing them is Phase 4, not this phase.
 
-### Baseline capture (phone, not yet recorded)
+### Baseline capture (phone, recorded 2026-12-01)
 
-The main agent records this on the target phone. It is not claimed by the
-change that added the native surface.
+The main agent records this on the target phone. The four starts below were
+recorded on 2026-12-01 with the debug APKs from `17a3982` (CI run
+`46552661702`, `opencodesetup` 0.2.0 (2)), `terminal_font=8` and
+`seq 1 200`.
 
 The terminal page is not exported. The old procedure used `run-as am start`,
 but the target phone (Android 15 / DokeOS) refuses it:
@@ -215,11 +217,13 @@ set (`assembleDebug` and `assembleDebugAndroidTest`); the F-Droid release APK is
 not debuggable. This is a grid and text baseline, not a frame measurement, so
 the debug build is enough.
 
-1. xterm: run the capture at the fraction that reports
-   `resize:{"cols":80,"rows":29,...}`, then at 44 rows. The test waits for the
+1. xterm: run the capture at the fraction that reports 29 rows, then 44. At
+   `terminal_font=8` on this 360 dp display xterm fits 74 columns, so the
+   `80x29` label names the target height and the native grid, not what xterm
+   draws; the summary's `resize` JSON is authoritative. The test waits for the
    new page's `resize:` line and a non-empty screen, then writes the
    screenshot, the screen text, the accessibility dump and a one-line summary.
-2. Repeat at the same two grids with `--native true`; the page logs
+2. Repeat at the same two heights with `--native true`; the page logs
    `terminal:native` and reports its own `resize:` line. AAT reserves one row,
    so its fraction is measured from its own summary instead of assumed.
 3. On both surfaces exercise: typing (xterm only on the interactive page),
@@ -234,20 +238,21 @@ both APKs, runs the class once per combination, and pulls
 `baseline-<label>.{txt,png,xml,summary}` into `test/out/baseline` (or `--out`).
 It refuses to run without exactly one authorised serial and exits non-zero when
 a capture is missing, so a failed launch cannot be read as a baseline. The
-fractions below are starting points; the summary's `resize` JSON is what says
-which grid was actually captured.
+default matrix's fractions are starting points; the ones below were measured
+against the summary's `resize` JSON.
 
 ```bash
-# Four baselines: xterm then native, 80x29 then 80x44. Adjust --fraction for a
+# Four baselines: xterm then native, 29 then 44 rows. Adjust --fraction for a
 # combination until its summary reports the rows its label names. The files land
 # in test/out/baseline.
 bash test/baseline-capture.sh
 
-# Or one combination at a time, with a calibrated fraction:
-bash test/baseline-capture.sh --fraction 0.36 --label xterm-80x29
-bash test/baseline-capture.sh --fraction 0.55 --label xterm-80x44
-bash test/baseline-capture.sh --fraction 0.36 --native true --label native-80x29
-bash test/baseline-capture.sh --fraction 0.55 --native true --label native-80x44
+# Or one combination at a time, with the calibrated fractions from the record
+# below:
+bash test/baseline-capture.sh --fraction 0.337 --label xterm-80x29
+bash test/baseline-capture.sh --fraction 0.495 --label xterm-80x44
+bash test/baseline-capture.sh --fraction 0.337 --native true --label native-80x29
+bash test/baseline-capture.sh --fraction 0.506 --native true --label native-80x44
 
 # On a phone with two adb transports, name the serial phone-state prints:
 bash test/baseline-capture.sh --serial <serial>
@@ -256,8 +261,26 @@ bash test/baseline-capture.sh --serial <serial>
 The raw instrumentation call behind the script is:
 
 ```bash
-adb shell "am instrument -w -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest -e fraction 0.36 -e native false -e label xterm-80x29 -e command 'seq 1 200' io.github.mbanucu.opencodesetup.test/io.github.mbanucu.opencodesetup.RecordingTestRunner"
+adb shell "am instrument -w -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest -e fraction 0.337 -e native false -e label xterm-80x29 -e command 'seq 1 200' io.github.mbanucu.opencodesetup.test/io.github.mbanucu.opencodesetup.RecordingTestRunner"
 ```
+
+#### Recorded starts
+
+| label | surface | fraction | actual grid (`resize`) | image |
+|---|---|---|---|---|
+| `xterm-80x29` | xterm | 0.337 | 74x29, 360x270 | [xterm, 29 rows](images/baselines/baseline-xterm-80x29.png) |
+| `xterm-80x44` | xterm | 0.495 | 74x44, 360x396 | [xterm, 44 rows](images/baselines/baseline-xterm-80x44.png) |
+| `native-80x29` | native | 0.337 | 80x29 | [native, 29 rows](images/baselines/baseline-native-80x29.png) |
+| `native-80x44` | native | 0.506 | 80x44 | [native, 44 rows](images/baselines/baseline-native-80x44.png) |
+
+The rows are the calibrated part; the heights match at the two fractions named
+in each label. The column counts do not: xterm fits 74 columns at font 8, while
+the native view applies AAT's 80-column fit, and it needs `0.506` rather than
+`0.495` because it reserves the last row. Phase 3 has to decide whether the TUI
+adopts the native grid or asks xterm for a smaller font; do not treat the
+`80x29`/`80x44` stems as an xterm column claim. The screenshots, screen text and
+accessibility dumps are the evidence; the interactive typing, scroll and
+selection pass is still open.
 
 `run-as` is still how a shell reads the app's private files, but it is not how
 this page is started. `terminal_fraction` and `terminal_native` are read when

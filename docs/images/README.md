@@ -7,6 +7,25 @@ House rules: [MBanucu/phone-link-proxy#141](https://github.com/MBanucu/phone-lin
 |---|---|---|
 | `termux-session.png` | An opencode session in Termux: the prompt "Write a haiku about a phone that codes", the agent's thought block, its answer — "Small screen starts to glow / Logic blooms beneath my thumbs / Phone writes its own code" — and the footer showing Big Pickle Default | screenstream 0.5.1, frame 0 of run `oc-run2`, 2026-11-30, Blackview XPLORE 2 (Android 15, DokeOS 4.2), opencode v2.4.2 from `$PREFIX/bin/opencode` (native aarch64, no proot). A new session, the prompt typed with `adb shell input text` (`%s` for spaces) and submitted with Enter; the thought block, the haiku and the stats line are the model's own reply. Two crops of that one frame (the exchange; the prompt box and the model footer) joined with an 8 px gap, cutting the tab bar with the neighbouring session names, the empty middle, the extra-keys row, the keyboard and the status bar. No account name, email, key or repository path is in the picture. 720x480, 95 KB. |
 
+## Terminal baselines
+
+The four starts from the roadmap's
+[baseline capture](../terminal-module-roadmap.md#baseline-capture-phone-recorded-2026-12-01).
+They are crops of `UiDevice.takeScreenshot()` on the Blackview XPLORE 2
+(Android 15, DokeOS 4.2, 1440x3200, 640 dpi) on 2026-12-01, with
+`opencodesetup` 0.2.0 (2) built from `17a3982` in CI run `46552661702`,
+`terminal_font=8` and `seq 1 200`. Each original is 1440x3200; these copies keep
+the page title and the terminal, drop the blank page below it, and are resized
+to 720 px wide. No carrier name, SSID, account, key or repository path is in
+frame.
+
+| file | alt text | grid |
+|---|---|---|
+| `baselines/baseline-xterm-80x29.png` | The xterm terminal page at 74 columns by 29 rows, showing the end of `seq 1 200` and `exit code 0` | xterm, fraction 0.337, `resize:{"cols":74,"rows":29,...}` |
+| `baselines/baseline-xterm-80x44.png` | The xterm terminal page at 74 columns by 44 rows, showing the end of `seq 1 200` and `exit code 0` | xterm, fraction 0.495, `resize:{"cols":74,"rows":44,...}` |
+| `baselines/baseline-native-80x29.png` | The native terminal page at 80 columns by 29 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.337, `resize:{"cols":80,"rows":29,...}` |
+| `baselines/baseline-native-80x44.png` | The native terminal page at 80 columns by 44 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.506, `resize:{"cols":80,"rows":44,...}` |
+
 ## How the hero was made
 
 The point of the repository is that the upstream agent runs on Bionic, and the
