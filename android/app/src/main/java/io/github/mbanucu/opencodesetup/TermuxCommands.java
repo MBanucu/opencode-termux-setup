@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import io.github.mbanucu.termux.TermuxCommand;
 import io.github.mbanucu.termux.TermuxContract;
 import io.github.mbanucu.termux.TermuxIntentSpec;
@@ -34,12 +36,19 @@ final class TermuxCommands {
     /** Where the command writes the pseudo terminal it was given, for the watcher. */
     private static final String TTY_FILE = HOME + "/.opencode-setup/pty";
     private static final String TAG = "OpencodeSetup";
+    /** The last request id given out. 0 is "no command". */
+    private static final AtomicInteger REQUESTS = new AtomicInteger();
 
     private TermuxCommands() {
     }
 
-    static void send(Context context, String command, String label, String description) {
-        send(context, command, label, description, 0, 0, 0);
+    /**
+     * Sends one command. The returned request id comes back with Termux's
+     * answer, so a page can tell that answer from one for an earlier command
+     * that arrived late.
+     */
+    static int send(Context context, String command, String label, String description) {
+        return send(context, command, label, description, 0, 0, 0);
     }
 
     /**
@@ -47,18 +56,18 @@ final class TermuxCommands {
      * {@code port} while it runs. {@code 0} means no live stream: only the
      * result bundle comes back.
      */
-    static void send(Context context, String command, String label, String description,
+    static int send(Context context, String command, String label, String description,
             int port, int columns, int rows) {
-        send(context, command, label, description, port, columns, rows, false);
+        return send(context, command, label, description, port, columns, rows, false);
     }
 
     /**
      * The same, with the command's stdin on the app's loopback socket as well,
      * so a page with a keyboard can type into the PTY it is watching.
      */
-    static void send(Context context, String command, String label, String description,
+    static int send(Context context, String command, String label, String description,
             int port, int columns, int rows, boolean input) {
-        send(context, command, label, description, port, columns, rows, input, 0);
+        return send(context, command, label, description, port, columns, rows, input, 0);
     }
 
     /**
@@ -67,10 +76,17 @@ final class TermuxCommands {
      * and the program is interrupted with SIGWINCH the way a terminal window's
      * own resize would interrupt it.
      */
-    static void send(Context context, String command, String label, String description,
+    static int send(Context context, String command, String label, String description,
             int port, int columns, int rows, boolean input, int controlPort) {
-        PendingIntent result = PendingIntent.getBroadcast(context, 0,
-                new Intent(RunCommandReceiver.ACTION_RESULT).setPackage(context.getPackageName()),
+        // One PendingIntent per send: the request code makes it a different
+        // pending intent, so a command that is still running keeps its own
+        // answer after the next command has been sent. The id also travels in
+        // the extras because the receiver cannot see the request code.
+        int request = REQUESTS.incrementAndGet();
+        Intent answer = new Intent(RunCommandReceiver.ACTION_RESULT)
+                .setPackage(context.getPackageName())
+                .putExtra(RunCommandReceiver.EXTRA_REQUEST, request);
+        PendingIntent result = PendingIntent.getBroadcast(context, request, answer,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
 
         Intent intent = TermuxCommand.builder(context)
@@ -86,15 +102,16 @@ final class TermuxCommands {
 
         // The library's TermuxResultReceiver calls back only for a parsed,
         // non-null bundle, so it cannot say "Termux returned no result".  Keep
-        // this app's receiver and its one in-flight PendingIntent (request code
-        // 0, updated in place) as the single documented seam: attach it with
-        // the library's own extra key instead of re-typing the key.
+        // this app's receiver and its per-send PendingIntent as the single
+        // documented seam: attach it with the library's own extra key instead
+        // of re-typing the key.
         intent.putExtra(TermuxIntentSpec.EXTRA_PENDING_INTENT, result);
 
         // RuntimeExceptions are surfaced to the caller, which explains the
         // allow-external-apps setting instead of failing silently.
         context.startService(intent);
         Log.i(TAG, "sent app-shell: " + label);
+        return request;
     }
 
     /**

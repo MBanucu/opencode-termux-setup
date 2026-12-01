@@ -29,6 +29,12 @@ public final class RunCommandReceiver extends BroadcastReceiver {
 
     static final String ACTION_RESULT = "io.github.mbanucu.opencodesetup.RUN_COMMAND_RESULT";
 
+    /**
+     * Which send this answer belongs to. A page ignores an answer for a
+     * command it did not start, so a late result cannot stop the next one.
+     */
+    static final String EXTRA_REQUEST = "io.github.mbanucu.opencodesetup.EXTRA_REQUEST";
+
     /** Where the last answer is kept so adb can read it without root. */
     static final String RESULT_FILE = "last-result.txt";
 
@@ -39,11 +45,12 @@ public final class RunCommandReceiver extends BroadcastReceiver {
     private static final String TAG = "OpencodeSetup";
 
     interface Listener {
-        void onCommandResult(String text);
+        void onCommandResult(String text, int request);
     }
 
     private static WeakReference<Listener> listener;
     private static String pending;
+    private static int pendingRequest;
 
     static void setListener(Listener next) {
         listener = next == null ? null : new WeakReference<>(next);
@@ -51,21 +58,26 @@ public final class RunCommandReceiver extends BroadcastReceiver {
             return;
         }
         String text = pending;
+        int request = pendingRequest;
         pending = null;
-        next.onCommandResult(text);
+        pendingRequest = 0;
+        next.onCommandResult(text, request);
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String text = describe(intent);
+        int request = intent == null ? 0 : intent.getIntExtra(EXTRA_REQUEST, 0);
         store(context, text);
         Listener target = listener == null ? null : listener.get();
         if (target == null) {
             // The activity is not visible; hand it over on the next resume.
             pending = text;
+            pendingRequest = request;
         } else {
             pending = null;
-            target.onCommandResult(text);
+            pendingRequest = 0;
+            target.onCommandResult(text, request);
         }
     }
 

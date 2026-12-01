@@ -209,13 +209,15 @@ no transitive dependencies, is GPL-3.0-or-later like the app, and requires
 `minSdk 24`, which is this app's floor. The first AAR exposes the JAR as an `api`
 dependency, but both are declared in the catalog and the app so the pair is
 visible in one place. `TermuxCommands` keeps this app's `script`/`tee` wrapper
-and its own one-in-flight `PendingIntent` (request code 0, updated in place)
-because the library's `TermuxResultReceiver` only calls back for a parsed,
-non-null bundle and cannot express the app's "Termux returned no result"
-fallback. It attaches that `PendingIntent` to a library-built intent with
-`TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single line is the seam.
+and its own per-send `PendingIntent` (a unique request code, and a request id
+in the extras) because the library's `TermuxResultReceiver` only calls back for
+a parsed, non-null bundle and cannot express the app's "Termux returned no
+result" fallback. It attaches that `PendingIntent` to a library-built intent
+with `TermuxIntentSpec.EXTRA_PENDING_INTENT`; that single line is the seam.
 `RunCommandReceiver` formats the library's parsed result with the same text as
-before, and `RunCommandResultTest` pins it on a host JVM with
+before and hands it to the page that is waiting for that request, so an answer
+from a previous command cannot stop the page that has already started the next
+one. `RunCommandResultTest` pins the text on a host JVM with
 `./gradlew testDebugUnitTest` (no device).
 
 The four `androidx.test` libraries are `androidTestImplementation` only and

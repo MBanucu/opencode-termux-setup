@@ -128,6 +128,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private volatile boolean streamed;
     /** True while a command runs: accessibility updates wait until it ends. */
     private volatile boolean commandRunning;
+    /** The send this page is waiting for; 0 when no command is outstanding. */
+    private volatile int activeRequest;
     // A command waiting for the terminal to report its size: run as soon as that
     // size arrives, or unconditionally after a few seconds.
     private Runnable pendingSend;
@@ -1218,8 +1220,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         });
         try {
             int controlPort = control.open(chunk -> { });
-            TermuxCommands.send(this, command, label, description, port, columns, rows,
-                    inputEnabled, controlPort);
+            activeRequest = TermuxCommands.send(this, command, label, description, port,
+                    columns, rows, inputEnabled, controlPort);
             // The PTY was given this grid; anything else is a resize to follow.
             ptyColumns = columns;
             ptyRows = rows;
@@ -1248,7 +1250,16 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     }
 
     @Override
-    public void onCommandResult(String text) {
+    public void onCommandResult(String text, int request) {
+        if (activeRequest != 0 && request != activeRequest) {
+            // The previous command's answer can arrive after the next page has
+            // started its own. Applying it here would stop this page's stream
+            // and resize path and print a screen nobody asked for.
+            Diagnostics.log(this, "ignored result: request " + request
+                    + " while waiting for " + activeRequest);
+            return;
+        }
+        activeRequest = 0;
         Diagnostics.log(this, "result: " + text.replace("\n", " | "));
         stopListening();
         running(false);
