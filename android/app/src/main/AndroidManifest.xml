@@ -39,39 +39,21 @@
             </intent-filter>
         </activity>
 
-        <!-- Install and uninstall are pages, not dialogs: the command, the
-             choice and the output belong on one screen. Not exported. -->
-        <activity
-            android:name=".InstallActivity"
-            android:exported="false"
-            android:label="@string/action_install" />
-
-        <!-- Uninstalling has two very different outcomes, so it is a page of its
-             own rather than a dialog. Not exported: only this app opens it. -->
-        <activity
-            android:name=".UninstallActivity"
-            android:exported="false"
-            android:label="@string/uninstall_title" />
-
-        <!-- "Check setup" has a page of its own: the terminal that shows what
-             Termux answers belongs there, not on the start screen. Not exported. -->
-        <activity
-            android:name=".CheckActivity"
-            android:exported="false"
-            android:label="@string/check_title" />
-
-        <!-- A confirmed command gets this page: header, the terminal filling the
-             screen, footer with Ctrl, the keyboard and copy. The window shrinks
-             for the keyboard instead of panning, so that footer stays above it
-             the way Termux's extra keys do; panning slid the keys under the
-             keyboard, which left nothing to press while typing. Not exported. -->
+        <!-- The native opencode terminal: header, the terminal filling the
+             screen, footer with Ctrl, Alt, arrows, the keyboard and paste. The
+             shared setup screens live in MainActivity; this page is reachable
+             from its "Open opencode" action. The window shrinks for the keyboard
+             instead of panning, so that footer stays above it the way Termux's
+             extra keys do; panning slid the keys under the keyboard, which left
+             nothing to press while typing. Not exported. -->
         <activity
             android:name=".TerminalActivity"
             android:exported="false"
             android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- adb entry point, so every action the UI offers is scriptable:
+        <!-- adb entry point, so every setup action the shared screens offer is
+             scriptable:
                adb shell am start -n io.github.mbanucu.opencodesetup/.AdbCommandActivity -e command check
              It is exported because adb needs that; it sends the same Termux
              commands and has no other powers. -->

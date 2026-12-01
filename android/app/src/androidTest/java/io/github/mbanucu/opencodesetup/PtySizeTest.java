@@ -1,17 +1,11 @@
 package io.github.mbanucu.opencodesetup;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import android.content.Intent;
+import android.content.Context;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import androidx.test.uiautomator.By;
-import androidx.test.uiautomator.UiDevice;
-import androidx.test.uiautomator.UiObject2;
-import androidx.test.uiautomator.Until;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -35,22 +29,21 @@ import java.util.regex.Pattern;
  * the start of the wrapped row, and the fragment above it stays on screen. That
  * is what made an install look like a wall of "0%", "50%", "50%" lines.
  *
- * <p>The test is event driven: the app writes both numbers into its own event
- * log, one when it sends the command ({@code sent ... pty=NNxNN}) and one from
- * the terminal's own report ({@code "cols":NN,"rows":NN}), so it waits for those
- * lines to appear rather than sleeping a guessed amount of time.
+ * <p>The setup screens now belong to the shared framework, whose background
+ * transport is not this app's PTY page. The app's own footer-key terminal is
+ * still the opencode TUI page, so this test drives that page directly and reads
+ * the two numbers it writes into its own event log: the grid it measured, and
+ * the PTY size it sent with the command.
  */
 @RunWith(AndroidJUnit4.class)
 public final class PtySizeTest {
 
-    private static final String PACKAGE = "io.github.mbanucu.opencodesetup";
-    private static final long SHORT = 10_000;
     private static final long AWAIT = 25_000;
 
     /** What the app asked Termux to run: the PTY size it set. */
-    private static final Pattern SENT = Pattern.compile("sent Check .* pty=(\\d+)x(\\d+)");
+    private static final Pattern SENT = Pattern.compile("sent Pty size .* pty=(\\d+)x(\\d+)");
 
-    /** What the terminal says it is showing. */
+    /** What the native terminal reports when it lays the grid out. */
     private static final Pattern REPORTED = Pattern.compile("\"cols\":(\\d+),\"rows\":(\\d+)");
 
     /** What the terminal announces when its own size changes. */
@@ -60,49 +53,48 @@ public final class PtySizeTest {
     @Rule
     public final TestTimings timings = new TestTimings();
 
-    private UiDevice device;
+    private Context context;
     private File events;
 
     @Before
     public void openApp() throws Exception {
-        device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-        events = new File(InstrumentationRegistry.getInstrumentation().getTargetContext()
-                .getExternalFilesDir(null), "events.log");
-        InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
-                new Intent(Intent.ACTION_MAIN)
-                        .setClassName(PACKAGE, PACKAGE + ".MainActivity")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        assertTrue("the app starts",
-                device.wait(Until.hasObject(By.text("Check setup")), 20_000));
+        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        events = new File(context.getExternalFilesDir(null), "events.log");
     }
 
     @Test
     public void theCommandRunsUnderAptyAsWideAsTheTerminal() throws Exception {
         long mark = events.length();
 
-        device.findObject(By.text("Check setup")).click();
-        UiObject2 run = device.wait(Until.findObject(By.text("Run check")), SHORT);
-        assertNotNull("the check page offers to run the check", run);
-        run.click();
+        context.startActivity(TerminalPage.freshOpening(context, "pty-size.txt")
+                .putExtra("terminal_command", "stty size")
+                .putExtra("terminal_label", "Pty size")
+                .putExtra("terminal_description", "report the pseudo terminal's size")
+                .putExtra("terminal_title", "PTY size"));
 
-        Matcher sent = SENT.matcher(await(mark, SENT));
+        String sentLog = await(mark, SENT);
+        Matcher sent = SENT.matcher(sentLog);
         assertTrue("the app reports the PTY it asked Termux for", sent.find());
         int ptyCols = Integer.parseInt(sent.group(1));
         int ptyRows = Integer.parseInt(sent.group(2));
 
-        Matcher reported = REPORTED.matcher(await(mark, REPORTED));
-        assertTrue("the terminal reports the size it is showing", reported.find());
-
         assertTrue("a real width reached Termux, not the 80x24 default", ptyCols > 20);
-        assertEquals("the PTY is as wide as the terminal",
-                Integer.parseInt(reported.group(1)), ptyCols);
-        assertEquals("the PTY has as many rows as the terminal",
-                Integer.parseInt(reported.group(2)), ptyRows);
+        String gridLog = await(mark, REPORTED);
+        Matcher reported = REPORTED.matcher(gridLog);
+        boolean sameGrid = false;
+        while (reported.find()) {
+            if (Integer.parseInt(reported.group(1)) == ptyCols
+                    && Integer.parseInt(reported.group(2)) == ptyRows) {
+                sameGrid = true;
+                break;
+            }
+        }
+        assertTrue("the terminal reports the same grid it gave the PTY", sameGrid);
 
         // The terminal also announces the size on its own channel, as an event
         // rather than as part of the screen report: that is what a page has to
         // act on when the window moves, since a still screen publishes nothing.
-        Matcher resize = RESIZE.matcher(await(mark, RESIZE));
+        Matcher resize = RESIZE.matcher(gridLog);
         boolean announced = false;
         while (resize.find()) {
             if (Integer.parseInt(resize.group(1)) == ptyCols

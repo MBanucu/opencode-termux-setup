@@ -6,12 +6,13 @@ import android.content.Intent;
 /**
  * How a test opens the terminal page: directly, in-process, in a fresh task.
  *
- * <p>The height and rendering tests measure the terminal itself - its last line
- * at a pinned height, the screen it draws from raw bytes - so they start the
- * page that owns it instead of tapping through the main page and the check page
- * first. Those taps cost seconds and prove nothing either test asserts; the
- * navigation and the command the check page sends are what {@link SetupFlowTest}
- * drives through the user interface.
+ * <p>The height, rendering and PTY-size tests measure the terminal itself - its
+ * last line at a pinned height, the screen it draws from raw bytes, the grid it
+ * hands the PTY - so they start the page that owns it instead of tapping
+ * through the shared setup home first. Those taps cost seconds and prove
+ * nothing these tests assert; navigation and the commands the setup screens
+ * send are what {@link SetupFlowUiTest} and {@link SetupFlowInstallTest} drive
+ * through the user interface.
  *
  * <p>Every page publishes its screen to {@code live-output.txt} unless told
  * otherwise, so the caller names its own file: two pages that overlapped would

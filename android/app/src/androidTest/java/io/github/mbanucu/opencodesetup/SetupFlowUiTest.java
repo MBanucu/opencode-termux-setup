@@ -17,15 +17,20 @@ import org.junit.runners.MethodSorters;
 import java.util.regex.Pattern;
 
 /**
- * The UI group of the setup flow: pages that need neither opencode nor the
- * installer.
+ * The UI group of the setup flow: the shared screens that need neither opencode
+ * nor the installer.
  *
- * <p>These three cases read the main screen, open the install consent dialog and
- * cancel it, and read the uninstall page without running anything. They need
- * Termux installed (the package-visibility query and the "no Termux window was
- * opened" assertions) but never download or run opencode, so a hosted API 35
- * x86_64 emulator can run them. That is the subset
+ * <p>These three cases read the shared home, open the install consent and
+ * cancel it, and read the uninstall choices without running anything. They need
+ * Termux installed (the preflight's package-visibility query and the "no Termux
+ * window was opened" assertions) but never download or run opencode, so a
+ * hosted API 35 x86_64 emulator can run them. That is the subset
  * {@code .github/workflows/emulator-ui.yml} runs as the {@code ui-only} check.
+ *
+ * <p>The home, consent, result and uninstall screens belong to
+ * {@code termux-setup-framework}; this app supplies the opencode recipe and the
+ * two extra home actions. The assertions therefore use the framework's text and
+ * ids where the wording is shared, and the app's own labels for its actions.
  *
  * <p>{@code test/android-e2e.sh --ui-only} runs this class, the pty group and
  * {@link PermissionDeniedTest}; the real install group is
@@ -36,41 +41,69 @@ import java.util.regex.Pattern;
 public final class SetupFlowUiTest extends SetupFlowTestBase {
 
     @Test
-    public void aMainScreenOffersTheFourActions() throws Exception {
-        assertNotNull("install", device.findObject(By.text("Install opencode")));
-        assertNotNull("uninstall", device.findObject(By.text("Uninstall opencode")));
-        assertNotNull("check", device.findObject(By.text("Check setup")));
-        assertNotNull("open Termux", device.findObject(By.text("Open Termux")));
-        milestone("main");
+    public void aSharedHomeOffersTheFrameworkAndOpencodeActions() throws Exception {
+        // The page is a ScrollView, and its actions are only published once
+        // they are in view. Read them in page order so every reveal scrolls
+        // forward: the app inserts its two buttons after "Check setup", before
+        // the framework's "Uninstall".
+        revealMatches(INSTALL_ACTION.pattern());
+        assertNotNull("install",
+                device.wait(Until.findObject(By.text(INSTALL_ACTION)), SHORT));
+        reveal("Check setup");
+        assertNotNull("check",
+                device.wait(Until.findObject(By.text("Check setup")), SHORT));
+
+        reveal("Open opencode");
+        assertNotNull("open opencode",
+                device.wait(Until.findObject(By.text("Open opencode")), SHORT));
+        reveal("Open Termux");
+        assertNotNull("open Termux",
+                device.wait(Until.findObject(By.text("Open Termux")), SHORT));
+        reveal("Uninstall");
+        assertNotNull("uninstall",
+                device.wait(Until.findObject(By.text("Uninstall")), SHORT));
+        milestone("home");
     }
 
     @Test
-    public void bInstallConsentDialogStatesTheDownload() throws Exception {
-        device.findObject(By.text("Install opencode")).click();
-        assertTrue("the consent dialog appears",
-                device.wait(Until.hasObject(By.text("Download about 70 MB?")), SHORT));
+    public void bInstallConsentStatesTheDownloadAndTheSources() throws Exception {
+        revealMatches(INSTALL_ACTION.pattern());
+        UiObject2 install = device.wait(Until.findObject(By.text(INSTALL_ACTION)), SHORT);
+        assertNotNull("the home page offers the install action", install);
+        install.click();
 
-        // The dialog is read through accessibility: the text node is what a
-        // screen reader would announce, and it is what the test asserts on.
-        UiObject2 message = device.wait(
-                Until.findObject(By.textContains("bd-loser/opencode-bionic")), SHORT);
-        assertNotNull("the dialog names the repository it will add", message);
-        String text = message.getText();
-        assertTrue("the download and installed sizes are stated",
-                text.contains("70 MB") && text.contains("209 MB"));
-        assertTrue("the command it will run is shown", text.contains("install.sh"));
-        assertTrue("the third-party build is named so consent is informed",
-                text.contains("third-party"));
+        assertTrue("the consent page opens",
+                device.wait(Until.hasObject(By.textContains("Download: about 70 MB")), SHORT));
+
+        UiObject2 size = device.findObject(By.textContains("210 MB installed"));
+        assertNotNull("the consent states the installed size as well as the download", size);
+        String sizeText = size.getText();
+        assertTrue("the download is stated", sizeText.contains("70 MB"));
+        assertTrue("the installed size is stated", sizeText.contains("210 MB"));
+
+        revealContains("bd-loser/opencode-bionic");
+        UiObject2 source = device.findObject(By.textContains("bd-loser/opencode-bionic"));
+        assertNotNull("the consent names the repository it will add", source);
+        String sourceText = source.getText();
+        assertTrue("the source is named as third-party", sourceText.contains("third-party"));
+        assertTrue("the glibc-only upstream is explained",
+                sourceText.contains("glibc-only"));
+
+        // The framework renders this section title in all caps.
+        revealMatches("(?i)^termux will run exactly:$");
+        UiObject2 command = device.findObject(By.textContains("install.sh"));
+        assertNotNull("the exact command is shown", command);
+        assertTrue("the preview is the installer command",
+                command.getText().contains(Commands.INSTALL));
         milestone("consent");
 
-        // Platform dialog buttons are rendered uppercase, so match the label
-        // the accessibility tree reports rather than the string resource.
+        reveal("Cancel");
         UiObject2 cancel = device.wait(
                 Until.findObject(By.text(Pattern.compile("(?i)^cancel$"))), SHORT);
-        assertNotNull("the dialog offers a cancel button", cancel);
+        assertNotNull("the consent offers a cancel action", cancel);
         cancel.click();
-        assertTrue("cancel closes the dialog and runs nothing",
-                device.wait(Until.gone(By.text("Download about 70 MB?")), SHORT));
+        assertTrue("cancel returns to the shared home",
+                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("no Termux window was opened by cancelling",
                 !device.hasObject(By.pkg(TERMUX)));
     }
@@ -82,45 +115,67 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
      * that the safe choice is the one already selected.
      */
     @Test
-    public void cUninstallPageChoosesBetweenKeepingAndDeleting() throws Exception {
-        device.findObject(By.text("Uninstall opencode")).click();
+    public void cUninstallChoosesBetweenKeepingAndDeleting() throws Exception {
+        reveal("Uninstall");
+        UiObject2 uninstall = device.wait(Until.findObject(By.text("Uninstall")), SHORT);
+        assertNotNull("the home page offers uninstall", uninstall);
+        uninstall.click();
         assertTrue("the uninstall page opens",
-                device.wait(Until.hasObject(By.text("Remove opencode?")), SHORT));
+                device.wait(Until.hasObject(By.text("Remove opencode")), SHORT));
 
-        UiObject2 keep = device.findObject(By.text("Keep my settings"));
-        UiObject2 purge = device.findObject(By.text("Remove everything"));
+        reveal("Keep my settings");
+        UiObject2 keep = device.wait(Until.findObject(By.text("Keep my settings")), SHORT);
         assertNotNull("keeping settings is offered", keep);
-        assertNotNull("deleting everything is offered", purge);
         assertTrue("keeping settings is the default", keep.isChecked());
-        assertFalse("deleting everything is not the default", purge.isChecked());
+        revealContains("~/.config/opencode");
+        UiObject2 keepDetail = device.findObject(By.textContains("~/.config/opencode"));
+        assertNotNull("the page names the directories the default keeps", keepDetail);
 
+        reveal("Remove everything");
+        UiObject2 purge = device.wait(Until.findObject(By.text("Remove everything")), SHORT);
+        assertNotNull("deleting everything is offered", purge);
+        assertFalse("deleting everything is not the default", purge.isChecked());
+        revealContains("They cannot be recovered.");
+        UiObject2 purgeDetail = device.findObject(By.textContains("They cannot be recovered."));
+        assertNotNull("the destructive choice says what it destroys", purgeDetail);
+
+        reveal("Run removal");
         UiObject2 preview = device.wait(Until.findObject(By.textContains("uninstall.sh")), SHORT);
         assertNotNull("the page shows the command it would run", preview);
         assertFalse("the default command keeps the data",
                 preview.getText().contains("--purge"));
-        UiObject2 keepDetail = device.findObject(By.textContains("~/.config/opencode"));
-        assertNotNull("the page names the directories the default keeps", keepDetail);
         milestone("uninstall-page");
 
+        reveal("Remove everything");
+        purge = device.findObject(By.text("Remove everything"));
         purge.click();
+        // The radio listener posts the choice to the flow, which rebuilds the
+        // page and resets its scroll: wait for that before looking below.
+        device.waitForIdle(1_000);
+        reveal("Run removal");
         assertTrue("deleting everything changes the command",
                 device.wait(Until.hasObject(By.textContains("--purge")), SHORT));
-        // Re-read the nodes: a cached UiObject2 would answer for the old state.
+        // Re-read the nodes: the whole page is rebuilt when the choice changes.
+        reveal("Remove everything");
         assertTrue("the destructive choice is selected",
                 device.findObject(By.text("Remove everything")).isChecked());
+        reveal("Keep my settings");
         assertFalse("the safe choice is deselected, not left on as well",
                 device.findObject(By.text("Keep my settings")).isChecked());
-        UiObject2 purgeDetail = device.findObject(By.textContains("connected again"));
-        assertNotNull("the destructive choice says what it destroys", purgeDetail);
         milestone("purge-option");
 
-        keep.click();
+        device.findObject(By.text("Keep my settings")).click();
+        // The radio listener posts the choice; wait for the rebuilt page
+        // before reading the command it applies to.
+        device.waitForIdle(1_000);
+        reveal("Run removal");
         assertTrue("going back to the safe choice removes --purge",
                 device.wait(Until.gone(By.textContains("--purge")), SHORT));
 
-        device.pressBack();
-        assertTrue("back returns to the main screen",
-                device.wait(Until.hasObject(By.text("Install opencode")), SHORT));
+        reveal("Cancel");
+        device.findObject(By.text("Cancel")).click();
+        assertTrue("cancel returns to the shared home",
+                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("reading the page sends nothing", !device.hasObject(By.pkg(TERMUX)));
     }
 }

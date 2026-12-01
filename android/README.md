@@ -1,8 +1,10 @@
 # opencode-termux-setup — one-tap installer app
 
-A setup companion for [OpenCode](https://opencode.ai) in Termux, built in the same
-shape as [`freebuff-termux-setup`](https://github.com/MBanucu/freebuff-native-termux)'s
-setup app: a single Android app, one button, no bundled binaries.
+A setup companion for [OpenCode](https://opencode.ai) in Termux, built on the
+shared [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework)
+screens: the framework owns the home/preflight, consent, check, result and
+uninstall pages, and this app supplies the opencode recipe plus its native
+footer-key terminal. It bundles no opencode binary.
 
 It installs nothing by itself. It explains the download, asks for consent, and
 hands exactly one command to Termux via `RUN_COMMAND`:
@@ -12,22 +14,22 @@ curl -fsSL https://raw.githubusercontent.com/MBanucu/opencode-termux-setup/main/
 ```
 
 Every command runs on Termux's background `app-shell` runner, so Termux is never
-brought to the front: the screen you are on stays up and each command's output is
-printed on the page that started it.
+brought to the front: the shared screen stays up and the command's output is
+printed there.
 
 That output is live and it looks like Termux. The command runs under a pseudo
 terminal (`script`, when Termux has it), so apt draws its progress bar and colours
-programs emit are really produced; the bytes are copied to the app over a
-loopback socket while the command runs, so the page fills as apt works rather
-than when it exits. The bytes go, unchanged, into the native
+programs emit are really produced; when the app holds `INTERNET`, the bytes are
+copied over a loopback socket while the command runs, so the terminal fills as
+apt works rather than when it exits. The bytes go, unchanged, into the native
 [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
 view: its emulator reads `\r`, SGR colour, wrapping, cursor movement and
 scrollback, so the page behaves as in the Termux window instead of depending on
 this app's own escape parsing.
 
-"Uninstall opencode" opens a page instead of a dialog, because removing the
-package and deleting the user's data are very different outcomes. The page
-preselects **Keep my settings** (`~/.config/opencode` and
+"Uninstall" opens the framework's removal page instead of a dialog, because
+removing the package and deleting the user's data are very different outcomes.
+The page preselects **Keep my settings** (`~/.config/opencode` and
 `~/.local/share/opencode` survive, so provider authentication and sessions need
 no re-setup on reinstall) and offers **Remove everything**, which sends
 `uninstall.sh --purge` and says which directories it deletes. The exact command
@@ -59,20 +61,24 @@ published under `opencode-setup-*.apk` keep their names.
 
 ## Constraints kept from the reference app
 
-- **Three pinned libraries, nothing else.** The app resolves
+- **Four pinned libraries, nothing else.** The app resolves
+  `io.github.mbanucu:termux-setup-framework:0.2.0` (AAR),
   `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
   `io.github.mbanucu:termux-result:0.1.0` (JAR) and
   `io.github.mbanucu:android-accessible-terminal:0.3.2` (AAR) from Maven
-  Central, pinned in `gradle/libs.versions.toml`, for the Termux `RUN_COMMAND`
-  intent and its result and for the terminal view. No AndroidX, no networking,
-  no analytics — four small activities plus one `BroadcastReceiver`. The
-  terminal is the native GPL-3.0-or-later view; its font is the only file under
-  `app/src/main/assets/`.
-- **One permission**, `com.termux.permission.RUN_COMMAND`, owned by Termux. It is
-  requested at the moment of use, and a denial is explained instead of retried.
-- **`allow-external-apps=true`** must be set in `~/.termux/termux.properties`; if
-  Termux refuses the intent, the app copies that one line to the clipboard and
-  shows it.
+  Central, pinned in `gradle/libs.versions.toml`. The framework supplies the
+  preflight, flow, screens and transport; the other three are the Termux
+  `RUN_COMMAND` intent, its result parser and the native terminal view. No
+  AndroidX, no other networking, no analytics — three small activities plus one
+  `BroadcastReceiver`. The terminal is the native GPL-3.0-or-later view; its
+  font is the only file under `app/src/main/assets/`.
+- **One permission**, `com.termux.permission.RUN_COMMAND`, owned by Termux. The
+  framework's preflight reports it, and the shared home's grant action requests
+  it; a denial stays on the page that explains it instead of failing silently.
+- **`allow-external-apps=true`** must be set in `~/.termux/termux.properties`.
+  The framework's preflight reports the setting and explains it; the app's own
+  terminal page also copies the line to the clipboard when Termux refuses a
+  command.
 - **Android 11+ package visibility** is handled by a `<queries>` entry for
   `com.termux`, otherwise "Termux is installed" is always false.
 - **No privileged work.** Adding an apt source and installing a package is the
@@ -88,16 +94,18 @@ assertion comes from a screenshot.
 
 The classes are split by dependency in `test/e2e-groups.sh`:
 
-- **`ui`** — `SetupFlowUiTest` and `PermissionDeniedTest`. The main screen offers
-  four actions; the install and uninstall pages name their command and what they
-  change (sizes and repository for install), and cancel leaves them without a
-  side effect; the uninstall page offers keeping settings or deleting them, has
-  keeping preselected, swaps the command to `--purge` when deleting is chosen,
-  and sends nothing while being read. `PermissionDeniedTest` runs on its own
-  because revoking a dangerous permission kills the process the runner lives in:
-  Android asks for `com.termux.permission.RUN_COMMAND`, and a denial produces the
-  explanation with a link to the app settings. None of this downloads opencode,
-  so it runs on the hosted x86_64 emulator.
+- **`ui`** — `SetupFlowUiTest` and `PermissionDeniedTest`. The shared home shows
+  the framework's install, check, uninstall and diagnostics actions plus this
+  app's "Open opencode" and "Open Termux"; the consent names the third-party
+  bionic build, both sizes and the exact install command, and cancel leaves it
+  without a side effect; the uninstall page offers keeping settings or deleting
+  them, has keeping preselected, swaps the command to `--purge` when deleting is
+  chosen, and sends nothing while being read. `PermissionDeniedTest` runs on its
+  own because revoking a dangerous permission kills the process the runner lives
+  in: the framework preflight withholds its actions, the grant action asks for
+  `com.termux.permission.RUN_COMMAND`, and a denial stays on the home page that
+  explains the missing permission. None of this downloads opencode, so it runs
+  on the hosted x86_64 emulator.
 - **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest`,
   `PtyResizeTest` and `NativeTerminalTest`: terminal geometry, the PTY
   width/height a command actually sees, raw escape rendering, live resizing, and
@@ -105,13 +113,14 @@ The classes are split by dependency in `test/e2e-groups.sh`:
   alternate-screen input, and the resize path. They run commands in Termux but
   install nothing, so they also run in `--ui-only`.
 - **`install`** — `SetupFlowInstallTest`. **Remove really removes**: it presses
-  the page's action, waits for Termux's output, then asks "Check setup" until
-  Termux reports `opencode is not installed`; **Start setup really installs**:
-  after that removal it downloads and installs opencode again and passes only
-  once Termux reports a version with `exit code 0`; **adb parity** starts
-  `AdbCommandActivity` the way a script would and requires Termux's real answer
-  in `last-result.txt`, plus a refusal for an unknown command. This group needs
-  aarch64/Bionic Termux and the real package, and is refused by `--ui-only`.
+  the shared page's removal action, waits for the framework's result verdict,
+  then asks "Check setup" until the parsed status says `Not installed`; **Start
+  setup really installs**: after that removal it downloads and installs opencode
+  again and passes only once a fresh check reports `Installed` with a
+  `Version: …`; **adb parity** starts `AdbCommandActivity` the way a script
+  would and requires Termux's real answer in `last-result.txt`, plus a refusal
+  for an unknown command. This group needs aarch64/Bionic Termux and the real
+  package, and is refused by `--ui-only`.
 
 Both real operations are asynchronous in Termux, so their budget is measured in
 what they actually do: up to 5 minutes for a removal (apt lock and package swap)
@@ -147,8 +156,8 @@ matching the target`.
 
 ## From adb
 
-`AdbCommandActivity` is exported so every action is reachable from a script; it
-sends the same commands the buttons do and writes the answer to
+`AdbCommandActivity` is exported so every setup action is reachable from a
+script; it sends the same commands the shared screens do and writes the answer to
 `last-result.txt` in the app's external files directory (also logged as
 `ADB_RESULT`).
 
@@ -160,7 +169,9 @@ adb shell am start -n io.github.mbanucu.opencodesetup/.AdbCommandActivity -e com
 
 Two files exist for exactly this: `events.log` is one timestamped line per event
 (page opened, command sent, each chunk received, the result, a refusal), and
-`live-output.txt` is the text the terminal is showing right now.
+`live-output.txt` is the text the app's own native terminal page is showing
+right now. The shared setup screens live in the framework and do not write those
+files; `events.log` still records this app's page opens and the adb endpoint.
 
 ```bash
 adb shell cat /sdcard/Android/data/io.github.mbanucu.opencodesetup/files/events.log
@@ -169,9 +180,9 @@ adb shell cat /sdcard/Android/data/io.github.mbanucu.opencodesetup/files/events.
 The end-to-end suite quotes both in its failure messages, so a red run explains
 itself without reproducing it.
 
-While a command runs, the page also rewrites `live-output.txt` in the same
-directory with the text the terminal is showing, so a script can follow progress
-instead of waiting for the answer:
+While the opencode TUI runs, its native page rewrites `live-output.txt` in the
+same directory with the text the terminal is showing, so a script can follow
+progress instead of waiting for the answer:
 
 ```bash
 adb shell cat /sdcard/Android/data/io.github.mbanucu.opencodesetup/files/live-output.txt
@@ -189,11 +200,11 @@ under the user's own shell.
 
 ```
 app/src/main/java/io/github/mbanucu/opencodesetup/
-  PageActivity.java       # shared page: text, inline notice, native terminal
-  MainActivity.java       # the four actions and the check output
-  InstallActivity.java    # consent page, prints the install output
-  UninstallActivity.java  # keep-or-delete page, one command per choice
-  AdbCommandActivity.java # the same actions for adb, answers through a file
+  MainActivity.java       # SetupActivity subclass: recipe + two home actions
+  OpenCodeAgent.java      # the recipe: commands, consent, uninstall choices
+  PageActivity.java       # terminal page base: text, notice, native terminal
+  TerminalActivity.java    # the opencode TUI's footer-key terminal page
+  AdbCommandActivity.java # the setup commands for adb, answers through a file
   Commands.java           # the command strings, defined once
   TermuxCommands.java     # the wrapper text; sends TermuxCommand's intent
   RunCommandReceiver.java # formats TermuxResult for the page and last-result.txt

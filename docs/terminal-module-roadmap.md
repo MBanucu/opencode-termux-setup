@@ -349,10 +349,11 @@ this page is started. `terminal_fraction` is read when the page is created; the
 capture starts a fresh task with `CLEAR_TASK`, so a reused page cannot keep the
 previous height.
 
-`CheckActivity`, `InstallActivity` and `UninstallActivity` start the same
-terminal page, which is the path a phone test uses for the real install/check
-flow. Those pages are not exported either, so the same instrumentation path
-starts them.
+`MainActivity` is now the shared setup framework's `SetupActivity`, so the
+install, check, result and uninstall screens live in that one activity. The
+app's "Open opencode" home action starts `TerminalActivity` for the TUI. That
+terminal page is not exported; the instrumentation path starts it directly, the
+same way the home action does.
 
 ## Phase 1 — terminal behavior
 
