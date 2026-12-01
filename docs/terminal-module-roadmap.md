@@ -623,8 +623,9 @@ alternate-screen keys through the native view, checks the PTY's answer in
 `live-output.txt` and resizes the running PTY; a second case proves
 `terminal_native=false` still selects xterm. The device pass above adds the real
 TUI, touch scrollback, selection and the IME resize; the full e2e run and the
-module's own suites are green. Two releases and 30 days of the native default
-remain before Phase 4 removes xterm.
+module's own suites are green. `0.3.0` (2026-12-01) is the first of the two
+native-default releases; the second and the 30 days from `46f925f` (not before
+2026-12-31) remain before Phase 4 removes xterm.
 
 Gate: the interactive page passes without the WebView, and the fallback can be
 retired.
@@ -660,6 +661,9 @@ record.
 
 ## Phase 4 — remove xterm
 
+`0.3.0` (2026-12-01) is the first native-default release. The gate needs one
+more consecutive release and 30 days from `46f925f`, so not before 2026-12-31.
+
 - [ ] Delete `assets/terminal.html` and `assets/xterm/` once the native page is
   the default and the fallback is no longer needed.
 - [ ] Remove the WebView imports, the JS bridge, `writeB64`/`script`, and the
@@ -681,8 +685,9 @@ record.
   and the accessibility probe.
 - [x] 80x29 and 80x44 opencode pages match the recorded screen at cell level.
 - [ ] The xterm WebView is off the terminal path; `terminal.html` and
-  `assets/xterm/` are removed. Off the path since #50; removal is Phase 4,
-  after two releases and 30 days of the native default (not before 2026-12-31).
+  `assets/xterm/` are removed. Off the path since #50; `0.3.0` is the first of
+  the two native-default releases, and removal waits for the second plus 30 days
+  from `46f925f` (not before 2026-12-31).
 - [x] The frame-time budget is met on the phone, and the numbers are recorded:
   AAT #15's XPLORE 2 p95 figures are 16.26 ms (80x29), 16.28 ms (80x44) and
   16.68 ms (3000-row scroll at 60 Hz).
