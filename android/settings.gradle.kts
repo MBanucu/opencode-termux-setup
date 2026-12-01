@@ -66,5 +66,5 @@ if (!file(configuredSdk).isDirectory) {
     )
 }
 
-rootProject.name = "opencode-setup"
+rootProject.name = "opencode-termux-setup"
 include(":app")
