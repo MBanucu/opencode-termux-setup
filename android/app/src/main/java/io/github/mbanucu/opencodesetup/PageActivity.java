@@ -56,12 +56,13 @@ import java.util.regex.Pattern;
  * through {@link RunCommandReceiver} while the page is resumed, and a result that
  * arrives while another page is on top is handed over on the next resume.
  *
- * <p>The terminal is xterm.js, bundled in {@code assets/terminal.html}, unless a
- * page asks for the native surface with {@code terminal_native=true}. Either
- * renderer is given the PTY's bytes unchanged, so wrapping, colours, cursor
- * movement and scrollback are the work of the terminal rather than of this
- * file. The interactive opencode page can select the native surface too; its
- * keys and paste still travel over the same {@link LiveStream} connection.
+ * <p>The terminal is the native {@code TerminalView} by default. A page can
+ * still ask for the xterm.js page, bundled in {@code assets/terminal.html},
+ * with {@code terminal_native=false}. Either renderer is given the PTY's bytes
+ * unchanged, so wrapping, colours, cursor movement and scrollback are the work
+ * of the terminal rather than of this file. The interactive opencode page gets
+ * the native view's prompt, keys and paste over the same {@link LiveStream}
+ * connection.
  *
  * <p>Nothing here is a dialog: consent, failures and the refusal notice are all
  * part of the page, so there is no overlay to dismiss before reading what
@@ -70,7 +71,7 @@ import java.util.regex.Pattern;
 abstract class PageActivity extends Activity implements RunCommandReceiver.Listener {
 
     private static final int REQUEST_RUN_COMMAND = 7;
-    /** Opt-in to the native terminal surface; off by default. */
+    /** Selects the xterm fallback; the native view is the default. */
     static final String EXTRA_NATIVE = "terminal_native";
     /** The emulator's size as published in the tail report. */
     private static final Pattern COLS = Pattern.compile("\"cols\":(\\d+)");
@@ -473,16 +474,14 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     /**
      * The terminal this page prints Termux output into.
      *
-     * <p>By default that is the xterm.js emulator loaded from the app's own
-     * assets, framed like a window in the page. The page never navigates
-     * anywhere and the contents are never fetched from a network, so the
-     * WebView is only a canvas for that asset.
-     *
-     * <p>With {@code terminal_native=true} the native {@code TerminalView} is
-     * used instead. Read-only pages get its log pane; a page launched with
-     * {@code terminal_input=true} gets its prompt and keys. The frame, progress
-     * strip, footer rows and the transport are the same; only the renderer
-     * behind this seam changes.
+     * <p>By default that is the native {@code TerminalView}. A page launched
+     * with {@code terminal_native=false} gets the xterm.js emulator from the
+     * app's own assets instead, framed like a window in the page. The page
+     * never navigates anywhere and the contents are never fetched from a
+     * network, so the WebView is only a canvas for that asset. Read-only pages
+     * get the native log pane; a page launched with {@code terminal_input=true}
+     * gets its prompt and keys. The frame, progress strip, footer rows and the
+     * transport are the same; only the renderer behind this seam changes.
      */
     protected TerminalSurface outputBox() {
         if (terminal == null) {
@@ -653,11 +652,11 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
      * pane keeps behaving as it did.
      */
     private boolean nativeRequested() {
-        return getIntent() != null
-                && getIntent().getBooleanExtra(EXTRA_NATIVE, false);
+        return getIntent() == null
+                || getIntent().getBooleanExtra(EXTRA_NATIVE, true);
     }
 
-    /** The xterm.js page, unchanged: the default for every launch. */
+    /** The xterm.js fallback, selected with {@code terminal_native=false}. */
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private TerminalSurface xtermSurface() {
         WebView web = new WebView(this);

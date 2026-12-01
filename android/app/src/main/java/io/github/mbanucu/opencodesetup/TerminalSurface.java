@@ -12,10 +12,10 @@ import android.view.View;
  * activity or giving the native path a second copy of the run and resize
  * machinery.
  *
- * <p>The default is the xterm surface. A page opts into the native surface with
- * the {@code terminal_native} intent extra. Read-only pages use it as a log
- * pane; the interactive opencode page gets the same view with its prompt and
- * keys enabled, still behind the flag.
+ * <p>The default is the native surface. A page selects the xterm fallback with
+ * the {@code terminal_native=false} intent extra. Read-only pages use the
+ * native view as a log pane; the interactive opencode page gets the same view
+ * with its prompt and keys enabled.
  */
 interface TerminalSurface {
 

@@ -181,7 +181,7 @@ public final class PtyRenderingTest {
         screen = new File(context.getExternalFilesDir(null), name);
         screen.delete();
         TestMilestones.mark("pty-" + testName.getMethodName());
-        context.startActivity(TerminalPage.opening(context, name)
+        context.startActivity(TerminalPage.xtermOpening(context, name)
                 .putExtra(EXTRA_PROBE,
                         Base64.encodeToString(ptyBytes.getBytes(StandardCharsets.UTF_8),
                                 Base64.NO_WRAP))

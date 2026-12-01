@@ -89,11 +89,11 @@ reports `opencode --version` back.
 - Three runtime dependencies, pinned exactly: the two Termux RUN_COMMAND
   artifacts and `android-accessible-terminal:0.3.2` (GPL-3.0-or-later, no
   transitive dependencies); all come from Maven Central at fixed coordinates
-- The default terminal is xterm.js 5.5.0 (MIT), vendored under
+- The default terminal is the native `android-accessible-terminal` view
+  (GPL-3.0-or-later). xterm.js 5.5.0 (MIT) is vendored under
   `app/src/main/assets/` with its licence and loaded from
-  `file:///android_asset`; network loads in the WebView are blocked. The native
-  terminal module is linked into the APK and used only when a read-only page is
-  launched with the `terminal_native` flag
+  `file:///android_asset` as the fallback selected with `terminal_native=false`;
+  network loads in the WebView are blocked
 - No INTERNET permission: Termux performs the download the app describes
 - Reproducible release build: dependency metadata and BuildConfig are disabled,
   and CI builds `assembleRelease` twice and compares the APKs byte for byte

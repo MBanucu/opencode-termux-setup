@@ -31,7 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The pages behind {@code terminal_native=true}: read-only and interactive.
+ * The native pages: the default for both read-only and interactive launches.
  *
  * <p>The native {@code TerminalView} has to do the same job as the xterm page:
  * interpret the PTY's bytes, publish what it shows to {@code live-output.txt},
@@ -181,7 +181,7 @@ public final class NativeTerminalTest {
     }
 
     @Test
-    public void theInteractivePageStaysOnXtermWithoutTheFlag() throws Exception {
+    public void theInteractivePageUsesTheNativeSurfaceByDefault() throws Exception {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-default");
@@ -191,14 +191,34 @@ public final class NativeTerminalTest {
         context.startActivity(TerminalPage.opening(context, screen.getName())
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("terminal_input", true)
-                .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
+                .putExtra(EXTRA_PROBE, Base64.encodeToString("native stays\n".getBytes(
                         StandardCharsets.UTF_8), Base64.NO_WRAP))
                 .putExtra("terminal_title", "Interactive default"));
 
+        boolean nativePage = FileWatcher.await(events,
+                () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
+        assertTrue("the default input page is the native surface", nativePage);
+        assertFalse("an unflagged launch did not fall back to xterm",
+                readFromQuietly(mark).contains("terminal:xterm"));
+        awaitScreen(text -> text.contains("native stays"));
+    }
+
+    @Test
+    public void theXtermFallbackStaysSelectable() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("xterm-fallback");
+        context.startActivity(TerminalPage.xtermOpening(context, screen.getName())
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra("terminal_input", true)
+                .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
+                        StandardCharsets.UTF_8), Base64.NO_WRAP))
+                .putExtra("terminal_title", "Interactive fallback"));
+
         boolean xterm = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:xterm"), AWAIT);
-        assertTrue("the default input page is still xterm", xterm);
-        assertFalse("no flag means no native surface",
+        assertTrue("terminal_native=false still selects the xterm fallback", xterm);
+        assertFalse("the fallback launch did not build the native surface",
                 readFromQuietly(mark).contains("terminal:native"));
         awaitScreen(text -> text.contains("xterm stays"));
     }

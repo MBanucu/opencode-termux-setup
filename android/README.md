@@ -99,8 +99,9 @@ The classes are split by dependency in `test/e2e-groups.sh`:
 - **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest`,
   `PtyResizeTest` and `NativeTerminalTest`: terminal geometry, the PTY
   width/height a command actually sees, raw escape rendering, live resizing, and
-  the native surface behind `terminal_native=true` (rendering, scrollback,
-  copy-all, typing and alternate-screen input, and the same resize path). They
+  the native surface, which is the default (`terminal_native=false` selects
+  xterm): rendering, scrollback, copy-all, typing and alternate-screen input,
+  and the same resize path. They
   run commands in Termux but install nothing, so they also run in `--ui-only`.
 - **`install`** — `SetupFlowInstallTest`. **Remove really removes**: it presses
   the page's action, waits for Termux's output, then asks "Check setup" until

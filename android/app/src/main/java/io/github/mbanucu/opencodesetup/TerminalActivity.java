@@ -103,13 +103,16 @@ public final class TerminalActivity extends PageActivity {
         from.startActivity(page);
     }
 
-    /** True when the activity that starts this page asked for the native surface. */
+    /**
+     * True unless the activity that starts this page selected the xterm
+     * fallback. An opener without the extra gets the native default.
+     */
     private static boolean nativeRequested(Context from) {
         if (!(from instanceof android.app.Activity)) {
-            return false;
+            return true;
         }
         Intent opener = ((android.app.Activity) from).getIntent();
-        return opener != null && opener.getBooleanExtra(PageActivity.EXTRA_NATIVE, false);
+        return opener == null || opener.getBooleanExtra(PageActivity.EXTRA_NATIVE, true);
     }
 
     /**
