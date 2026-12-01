@@ -71,7 +71,7 @@ ruleset.
 
 | Repository | Pull request | Main / tag | Release check |
 | --- | --- | --- | --- |
-| `opencode-termux-setup` | `F-Droid metadata`, `build debug apk` (both required) | `build debug apk`, `reproducible release build`, `ui-only`, `Termux smoke build` | `full e2e (arm64)` after publication ([#76](https://github.com/MBanucu/opencode-termux-setup/issues/76)) |
+| `opencode-termux-setup` | `F-Droid metadata`, `build debug apk` (both required) | `build debug apk`, `reproducible release build`, `ui-only`, `Termux smoke build` | `full e2e (arm64)` on the `v*` tag, before publication |
 | `freebuff-native-termux` | `installer (…)`, `package (…)`, `build debug apk`, `F-Droid metadata` (all required) | `build debug apk`, `Termux smoke build`, `emulator-e2e`; `apt-repo` on `v*` | Exact-device aarch64 run on the phone; the emulator is compatibility coverage |
 | `termux-setup-framework` | `Gradle wrapper`, `build and JVM tests` (both required) | `Gradle wrapper`, `build and JVM tests` | `release` publishes 0.1.0 to Maven Central once the secrets exist ([RELEASING.md](https://github.com/MBanucu/termux-setup-framework/blob/main/RELEASING.md)); flow [#67](https://github.com/MBanucu/opencode-termux-setup/issues/67), two-app matrix [#70](https://github.com/MBanucu/opencode-termux-setup/issues/70) |
 | `android-accessible-terminal` | `ci` (JVM suite, AAR, probe) | `ci`, `emulator-e2e` | GitHub release publishes to Maven Central |
@@ -80,16 +80,16 @@ ruleset.
 
 ### Release-time e2e
 
-`e2e-arm64.yml` runs when an opencode GitHub release is published, so the release
-and its APK are already public when the run starts. It checks out the release
-tag, builds the app and test APKs on the phone, wakes and unlocks the device, and
-runs the full `ui`, `pty` and real `install` groups. It is the only check that
-proves the aarch64 Bionic install; the hosted `ui-only` job never installs
-opencode. A red run gets a new tag, not a rebuilt asset: 0.4.0 was superseded by
-0.4.1 for exactly this reason.
-[#76](https://github.com/MBanucu/opencode-termux-setup/issues/76) tracks moving
-the gate before publication. Freebuff's `emulator-e2e` is compatibility coverage;
-its exact-device aarch64 run remains the release gate.
+A push of a `v*` tag starts `e2e-arm64.yml` on the tagged tree, before a GitHub
+release exists. It builds the app and test APKs on the phone, wakes and unlocks
+the device, and runs the full `ui`, `pty` and real `install` groups. The release
+must not be created until this run is green; the tag is the gate, and the release
+only publishes the tree it tested. A manual dispatch is accepted only for a
+`v*` tag, so a dispatch on `main` cannot green the gate for a tag. It is the only
+check that proves the aarch64 Bionic install; the hosted `ui-only` job never
+installs opencode. A red run gets a new tag, not a rebuilt asset: 0.4.0 was
+superseded by 0.4.1 for exactly this reason. Freebuff's `emulator-e2e` is
+compatibility coverage; its exact-device aarch64 run remains the release gate.
 
 ### The phone runner
 
@@ -112,19 +112,21 @@ in [`docs/termux-build.md`](termux-build.md#why-the-runner-runs-under-proot) and
    new version, and add the matching fastlane changelog. Merge with green CI.
 2. **Tag.** On the release commit on `main`, create both names:
    `android-vX.Y.Z` (the tree F-Droid builds) and `vX.Y.Z` (the GitHub release).
-3. **Build.** The `android` workflow runs on the tag. Download the
-   `opencode-termux-setup-debug-apk` artifact; do not build a release APK
-   locally.
-4. **Re-sign.** CI signs with a throwaway debug key. Strip `META-INF/*`, sign
-   with the project keystore, run `apksigner verify`, check the signer SHA-256
-   against the project fingerprint, and record the APK SHA-256. This is still
-   manual; [#73](https://github.com/MBanucu/opencode-termux-setup/issues/73)
-   adds `tools/release-sign.sh` and `docs/release.md`.
-5. **Publish.** `gh release create vX.Y.Z` with the signed APK, its SHA-256 and
-   the release notes. Publishing starts `full e2e (arm64)` only after the asset
-   is public, so the run cannot prevent publication today
-   ([#76](https://github.com/MBanucu/opencode-termux-setup/issues/76)). Treat a
-   red run as a broken release: cut a new tag, never replace the published asset.
+   Pushing `vX.Y.Z` starts the `android` build and `full e2e (arm64)`; the
+   release does not exist yet.
+3. **Build and e2e.** The `android` workflow builds on the tag and
+   `full e2e (arm64)` tests it. Wait for both to be green; download the
+   `opencode-termux-setup-debug-apk` artifact only then. Do not build a release
+   APK locally.
+4. **Re-sign.** CI signs with a throwaway debug key. Run `tools/release-sign.sh`
+   with the project keystore; it strips `META-INF/*`, signs, verifies the signer
+   SHA-256 against the project fingerprint and records the APK SHA-256. The
+   keystore stays outside the checkout. See [`docs/release.md`](release.md).
+5. **Publish.** Wait for the `full e2e (arm64)` run for the tag to be green, then
+   run `gh release create vX.Y.Z` with the signed APK, its SHA-256 and the
+   release notes; link the e2e run and name the tested commit. The tag alone
+   does not publish an APK: the release does. If the e2e is red, do not create
+   the release; fix on `main` and cut a new tag. Never replace a published asset.
 6. **F-Droid follow-up.** After the squash merge, point `Builds.commit` in
    [`fdroiddata/io.github.mbanucu.opencodesetup.yml`](../fdroiddata/io.github.mbanucu.opencodesetup.yml)
    at the commit reachable from `origin/main`, bump

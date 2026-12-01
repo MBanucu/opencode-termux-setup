@@ -135,9 +135,10 @@ compiling cannot land.
 
 The split is the two-tier gate: hosted `ui-only` (`.github/workflows/emulator-ui.yml`)
 covers UI and pty, and the self-hosted `android-arm64` job (`.github/workflows/e2e-arm64.yml`)
-runs the full suite after merge once that runner exists. A missing arm64 runner
-leaves the full job queued, not green. `bash test/e2e-groups-test.sh` verifies the
-classification and the `--ui-only` refusal without a device.
+runs the full suite on a `v*` tag before the release is created. The release must
+not be published until that run is green. A missing arm64 runner leaves the full
+job queued, not green. `bash test/e2e-groups-test.sh` verifies the classification
+and the `--ui-only` refusal without a device.
 
 Install the app and the test APK **from the same artifact set**. CI mints a fresh
 debug keystore on every run, so a test APK from one run does not match an app APK
