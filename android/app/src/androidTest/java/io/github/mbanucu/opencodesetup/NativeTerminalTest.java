@@ -31,7 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The pages behind {@code terminal_native=true}: read-only and interactive.
+ * The native pages: the default for both read-only and interactive launches.
  *
  * <p>The native {@code TerminalView} has to do the same job as the xterm page:
  * interpret the PTY's bytes, publish what it shows to {@code live-output.txt},
@@ -92,6 +92,21 @@ public final class NativeTerminalTest {
 
     /** The three decimal codes {@code od} prints after the keys a, b and c. */
     private static final Pattern RAW_CODES = Pattern.compile("(?m)^\\s*97\\s+98\\s+99\\s*$");
+
+    /**
+     * A command that owns the alternate screen and prints the decimal code of
+     * the one raw key it reads, so a footer modifier can be checked on the byte
+     * the program actually got. A second key closes it, so the test can read
+     * the code the program saw before the view returns to the primary screen.
+     */
+    private static final String CONTROL_COMMAND = "stty raw -echo; "
+            + "printf '\\033[?1049h'; printf 'CTRL\\r\\n'; "
+            + "dd bs=1 count=1 2>/dev/null | od -An -tu1; printf 'CODE\\r\\n'; "
+            + "dd bs=1 count=1 2>/dev/null >/dev/null; "
+            + "printf '\\033[?1049l'; stty sane; printf 'DONE\\r\\n'";
+
+    /** The decimal code {@code od} prints for ETX, which is Ctrl+C. */
+    private static final Pattern CONTROL_CODE = Pattern.compile("(?m)^\\s*3\\s*$");
 
     /** The native view's accessibility class name, as AAT publishes it. */
     private static final String NATIVE_VIEW = "io.github.mbanucu.terminal.TerminalView";
@@ -181,7 +196,7 @@ public final class NativeTerminalTest {
     }
 
     @Test
-    public void theInteractivePageStaysOnXtermWithoutTheFlag() throws Exception {
+    public void theInteractivePageUsesTheNativeSurfaceByDefault() throws Exception {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-default");
@@ -191,14 +206,34 @@ public final class NativeTerminalTest {
         context.startActivity(TerminalPage.opening(context, screen.getName())
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("terminal_input", true)
-                .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
+                .putExtra(EXTRA_PROBE, Base64.encodeToString("native stays\n".getBytes(
                         StandardCharsets.UTF_8), Base64.NO_WRAP))
                 .putExtra("terminal_title", "Interactive default"));
 
+        boolean nativePage = FileWatcher.await(events,
+                () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
+        assertTrue("the default input page is the native surface", nativePage);
+        assertFalse("an unflagged launch did not fall back to xterm",
+                readFromQuietly(mark).contains("terminal:xterm"));
+        awaitScreen(text -> text.contains("native stays"));
+    }
+
+    @Test
+    public void theXtermFallbackStaysSelectable() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("xterm-fallback");
+        context.startActivity(TerminalPage.xtermOpening(context, screen.getName())
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra("terminal_input", true)
+                .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
+                        StandardCharsets.UTF_8), Base64.NO_WRAP))
+                .putExtra("terminal_title", "Interactive fallback"));
+
         boolean xterm = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:xterm"), AWAIT);
-        assertTrue("the default input page is still xterm", xterm);
-        assertFalse("no flag means no native surface",
+        assertTrue("terminal_native=false still selects the xterm fallback", xterm);
+        assertFalse("the fallback launch did not build the native surface",
                 readFromQuietly(mark).contains("terminal:native"));
         awaitScreen(text -> text.contains("xterm stays"));
     }
@@ -283,6 +318,39 @@ public final class NativeTerminalTest {
     }
 
     @Test
+    public void theFooterCtrlReachesTheNativePty() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("native-footer-ctrl");
+        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+                .putExtra("terminal_input", true)
+                .putExtra("terminal_command", CONTROL_COMMAND)
+                .putExtra("terminal_label", "Native ctrl")
+                .putExtra("terminal_description", "reads one raw key")
+                .putExtra("terminal_title", "Native ctrl probe"));
+
+        awaitScreen(text -> text.contains("CTRL"));
+        focusNativeView();
+
+        UiObject2 ctrl = device.wait(Until.findObject(By.text("CTRL")), AWAIT);
+        assertNotNull("the interactive page offers its Ctrl key", ctrl);
+        ctrl.click();
+        device.executeShellCommand("input text c");
+
+        String shown = awaitScreen(text -> text.contains("CODE"));
+        assertTrue("the footer Ctrl turned c into ETX on the PTY: "
+                        + shown.replace("\n", " | "),
+                CONTROL_CODE.matcher(shown).find());
+        assertTrue("the page wrote down the key it sent",
+                readFromQuietly(mark).contains("input:"));
+
+        // Let the program leave the alternate screen, then prove the view came
+        // back to the primary screen instead of staying on the program's grid.
+        device.executeShellCommand("input text d");
+        awaitScreen(text -> text.contains("DONE"));
+    }
+
+    @Test
     public void theNativeGridResizesTheRunningPty() throws Exception {
         long mark = events.length();
         screen.delete();
@@ -301,10 +369,14 @@ public final class NativeTerminalTest {
 
         int[] expected;
         try (TestMilestones.Step ignored = TestMilestones.step("window shortened under the command")) {
+            // Only the broadcast's own event counts: the page may have re-fit
+            // once after its first layout, and that older event is not the
+            // resize this step asked for.
+            long resizeMark = events.length();
             context.sendBroadcast(new Intent(TerminalActivity.ACTION_RESIZE)
                     .setPackage(context.getPackageName())
                     .putExtra("resize_fraction", 0.3f));
-            expected = awaitResize(mark);
+            expected = awaitResize(resizeMark);
         }
 
         int[] after;

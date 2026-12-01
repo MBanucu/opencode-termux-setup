@@ -26,15 +26,24 @@ final class TerminalPage {
     private TerminalPage() {
     }
 
-    /** An intent to open the terminal page, publishing to {@code screenFile}. */
+    /**
+     * An intent to open the terminal page on its default surface, publishing
+     * to {@code screenFile}.
+     */
     static Intent opening(Context context, String screenFile) {
         return new Intent(context, TerminalActivity.class)
                 .putExtra("screen_file", screenFile)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     }
 
+    /** The same page with the xterm fallback instead of the native surface. */
+    static Intent xtermOpening(Context context, String screenFile) {
+        return opening(context, screenFile)
+                .putExtra(PageActivity.EXTRA_NATIVE, false);
+    }
+
     /**
-     * The same page with the native surface instead of xterm.
+     * The same page with the native surface selected explicitly.
      *
      * <p>A fresh task, not the page already on top: the surface is chosen when
      * the page builds its terminal, and a reused page keeps the renderer it was
