@@ -41,6 +41,26 @@ public final class OpenCodeAgentTest {
     }
 
     @Test
+    public void installerCommandsArePinnedAndChecksumVerified() {
+        SetupAgent agent = new OpenCodeAgent();
+        String[] commands = {
+                agent.installCommand(),
+                agent.uninstallOptions().get(0).command(),
+                agent.uninstallOptions().get(1).command(),
+        };
+        for (String command : commands) {
+            assertTrue("the pinned tag is in the command: " + command,
+                    command.contains(Commands.INSTALLER_TAG));
+            assertTrue("the download is checksum-verified: " + command,
+                    command.contains("sha256sum -c -"));
+            assertFalse("the command never falls back to main: " + command,
+                    command.contains("/main/"));
+        }
+        assertTrue("purge appends its flag to the checked uninstaller",
+                agent.uninstallOptions().get(1).command().endsWith(" --purge"));
+    }
+
+    @Test
     public void consentNamesTheThirdPartyBuildAndBothSizes() {
         SetupAgent agent = new OpenCodeAgent();
         String size = agent.consent().size();

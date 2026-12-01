@@ -38,6 +38,26 @@ tools/release-sign.sh --help | sed -n 's/^Expected signer SHA-256 (default): //p
 Override it only when the key is rotated, with `--expected-fingerprint` or
 `EXPECTED_FINGERPRINT`. Do not change it to make a mismatched APK pass.
 
+## 0. Pin the installer to the release
+
+The app never runs the installer from `main`. `Commands.java` downloads
+`install.sh` and `uninstall.sh` from the `android-v` tag that matches the app
+version and checks both SHA-256 constants before executing anything. Before you
+push the tag, confirm the pin and the scripts are one release:
+
+- [ ] `Commands.INSTALLER_TAG` is exactly `android-vX.Y.Z`.
+- [ ] `Commands.INSTALL_SHA256` and `Commands.UNINSTALL_SHA256` equal
+      `sha256sum install.sh uninstall.sh` in the release tree.
+- [ ] `python3 test/android-check.py` passes from the repository root.
+- [ ] After tagging, `git show android-vX.Y.Z:install.sh | sha256sum` and the
+      same command for `uninstall.sh` still equal the constants.
+
+A change to either script or to `appVersionName` must update the tag and both
+hashes in the same PR. A download timeout or a checksum mismatch must fail
+with the command's `checksum mismatch - refusing to run it` message; it must
+never fall back to `main`. Users move to a new pin by installing a new app
+release.
+
 ## 1. Tag the release
 
 Start from a green `main` with the version bump, changelog and F-Droid recipe
