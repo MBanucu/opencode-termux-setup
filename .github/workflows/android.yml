@@ -48,7 +48,7 @@ jobs:
     name: F-Droid metadata
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The metadata test verifies that the tag in `Builds.commit` exists.  A
           # shallow checkout of a commit made after that tag contains no tags at
@@ -59,7 +59,7 @@ jobs:
       # the action checks the JAR against Gradle's published checksums, and the
       # script checks distributionSha256Sum against the published .sha256.
       - name: Validate the Gradle wrapper JAR
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@v6
 
       - name: Verify the Gradle distribution hash
         run: bash tools/check-wrapper.sh --online
@@ -119,16 +119,16 @@ jobs:
     needs: metadata
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       # Caches ~/.gradle/caches, so a transient 429 from Maven Central has to be
       # survived once rather than on every run.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Android SDK
         run: |
@@ -182,13 +182,13 @@ jobs:
             grep -E '^(package|sdkVersion|targetSdkVersion|application-label|uses-permission)' |
             head -10 || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: opencode-termux-setup-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: opencode-termux-setup-androidtest-apk
           path: android/app/build/outputs/apk/androidTest/debug/*.apk
@@ -206,15 +206,15 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       # Same cache as the build job: both must resolve the same dependencies.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Android SDK
         run: |
@@ -269,12 +269,12 @@ jobs:
     runs-on: [self-hosted, termux]
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build through the documented script
         run: bash tools/termux-build.sh lintDebug assembleDebug assembleDebugAndroidTest
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: termux-smoke-apks
           path: |
