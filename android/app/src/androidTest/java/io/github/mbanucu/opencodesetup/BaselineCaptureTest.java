@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -41,7 +42,7 @@ import java.util.regex.Pattern;
  * adb shell am instrument -w \
  *   -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest \
  *   -e fraction 0.36 -e native false -e label xterm-80x29 \
- *   -e command 'seq 1 200' \
+ *   -e command 'seq 1 200' -e settle 800 \
  *   io.github.mbanucu.opencodesetup.test/.RecordingTestRunner
  * </pre>
  *
@@ -56,6 +57,12 @@ public final class BaselineCaptureTest {
 
     /** How long the page has to report a grid and draw something. */
     private static final long AWAIT = 20_000;
+
+    /** The pause before the screenshot when the caller names none. */
+    private static final long DEFAULT_SETTLE = 800;
+
+    /** The longest pause a caller may ask for without delaying the harness. */
+    private static final long MAX_SETTLE = 60_000;
 
     /** The app's own grid report, with the JSON object that follows it. */
     private static final Pattern RESIZE = Pattern.compile("resize:(\\{[^}\\r\\n]*\\})");
@@ -73,6 +80,7 @@ public final class BaselineCaptureTest {
         boolean nativeSurface = nativeArgument(arguments);
         String label = labelArgument(arguments, nativeSurface);
         String command = commandArgument(arguments);
+        long settle = settleArgument(arguments);
 
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
@@ -128,7 +136,10 @@ public final class BaselineCaptureTest {
 
         // One quiet moment for the WebView's last paint and the native view's
         // accessibility rows, then the two capture formats the baseline uses.
-        device.waitForIdle(800);
+        // A TUI can publish its first row seconds before its entry page is
+        // drawn, so a caller that captures one asks for a longer settle.
+        SystemClock.sleep(settle);
+        device.waitForIdle(500);
         device.takeScreenshot(screenshot);
         assertTrue("the screenshot is empty: " + screenshot,
                 screenshot.isFile() && screenshot.length() > 0);
@@ -213,6 +224,26 @@ public final class BaselineCaptureTest {
             return "seq 1 200";
         }
         return raw;
+    }
+
+    /** How long to let the page draw before the screenshot; default 800 ms. */
+    private static long settleArgument(Bundle arguments) {
+        String raw = trimmed(arguments, "settle");
+        if (raw == null) {
+            return DEFAULT_SETTLE;
+        }
+        long settle;
+        try {
+            settle = Long.parseLong(raw);
+        } catch (NumberFormatException invalid) {
+            throw new AssertionError("settle is not a whole number of milliseconds: '"
+                    + raw + "'");
+        }
+        if (settle < 0 || settle > MAX_SETTLE) {
+            throw new AssertionError("settle must be between 0 and " + MAX_SETTLE
+                    + " ms: '" + raw + "'");
+        }
+        return settle;
     }
 
     private static String trimmed(Bundle arguments, String key) {

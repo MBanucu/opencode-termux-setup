@@ -21,6 +21,8 @@
 #   --native BOOL     true uses the native surface; false keeps xterm
 #   --label STEM      file stem for one combination (default: xterm or native)
 #   --command CMD     command the page runs (default: seq 1 200)
+#   --settle MS       pause before the screenshot (default: 800); raise it for
+#                     a TUI whose entry page draws after its first output
 #   --serial SERIAL   the one authorised device to use
 #   --apk PATH        app-debug.apk (default: the Gradle debug output)
 #   --test-apk PATH   app-debug-androidTest.apk (default: the Gradle output)
@@ -50,6 +52,7 @@ test_apk=$root/android/app/build/outputs/apk/androidTest/debug/app-debug-android
 out=$root/test/out/baseline
 serial=""
 command="seq 1 200"
+settle=800
 fraction=""
 native=""
 label=""
@@ -69,7 +72,7 @@ default_matrix=(
 )
 
 usage() {
-    sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 usage_error() {
@@ -96,6 +99,13 @@ valid_label() {
     [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
 }
 
+valid_settle() {
+    case $1 in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -le 60000 ]
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
         --fraction)
@@ -119,6 +129,11 @@ while [ $# -gt 0 ]; do
         --command)
             [ $# -ge 2 ] || usage_error "--command needs a value"
             command=$2
+            shift 2
+            ;;
+        --settle)
+            [ $# -ge 2 ] || usage_error "--settle needs milliseconds"
+            settle=$2
             shift 2
             ;;
         --serial)
@@ -162,6 +177,9 @@ case $command in
     *[![:space:]]*) ;;
     *) usage_error "--command must not be empty" ;;
 esac
+
+valid_settle "$settle" \
+    || usage_error "settle must be a whole number of milliseconds from 0 to 60000: '$settle'"
 
 combos=()
 if $fraction_set || $native_set || $label_set; then
@@ -305,7 +323,7 @@ run_one() {
 
     local instrument
     instrument="am instrument -w --no-window-animation -e class $class"
-    instrument+=" -e fraction $f -e native $n -e label $l"
+    instrument+=" -e fraction $f -e native $n -e label $l -e settle $settle"
     instrument+=" -e command $(shell_quote "$command") $runner"
     adb -s "$serial" shell "$instrument" >"$log" 2>&1 || true
 
