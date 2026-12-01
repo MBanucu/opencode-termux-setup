@@ -27,7 +27,7 @@ Everything else is already deterministic in this project:
   `android/app/gradle.lockfile`; it never enters the release APK.)
 - **One source set**, no flavours, no splits, no native code.
 - **Pinned toolchain**: Gradle wrapper 9.9.2, AGP 9.5.2, `compileSdk 35`,
-  `targetSdk 35`, `minSdk 24`, Java 17. The AGP and SDK levels live in
+  `targetSdk 35`, `minSdk 24`, Java 17 bytecode. The AGP and SDK levels live in
   `android/gradle/libs.versions.toml`.
 - **Fixed zip timestamps**: AGP writes `1981-01-01` entries, which is why the
   committed APK lists that date for every file.
@@ -50,7 +50,7 @@ The job fails on any difference, so a setting that reintroduces variation cannot
 land unnoticed. The unsigned release APK is the comparison target because the
 debug APK carries a per-machine debug signature.
 
-Locally, with an Android SDK and JDK 17 available:
+Locally, with an Android SDK and JDK 21 available:
 
 ```bash
 cd android

@@ -90,8 +90,9 @@ covers the phone for this line.
 
 ## Requirements
 
-- JDK 17 or newer. Termux's `openjdk-21` is what this project is tested with;
-  the app compiles to Java 17 bytecode. AGP 9.5 needs 17 as its floor.
+- JDK 21. Termux's `openjdk-21` and CI's Temurin 21 are what this project is
+  tested with; the app compiles to Java 17 bytecode. AGP 9.5 needs 17 as its
+  floor.
 - Android SDK with `platforms/android-35` and `build-tools/36.0.0`, the levels
   the catalog and CI use.
 - Termux's bionic `aapt2`: `pkg install aapt2` (Google ships aapt2 for x86_64
