@@ -8,8 +8,8 @@ wrong.
 
 Publication is gated by the tag: pushing `vX.Y.Z` starts both the `android`
 build and the full aarch64 e2e run for that exact tree, and the release must not
-be created until both are green. The tag can exist before the release; the APK
-becomes public only when the release is created.
+be created until the latest run of both is green. The tag can exist before the
+release; the APK becomes public only when the release is created.
 
 ## Before you start
 
@@ -60,8 +60,9 @@ new commit and use a new version.
 
 The tag push starts two workflows for the new tag: `android.yml`, which uploads
 the release APK, and `e2e-arm64.yml`, which runs `full e2e (arm64)` on the
-phone. Both must be green before anything is downloaded or published. The
-release does not exist yet, so a queued or red e2e still blocks publication:
+phone. The latest run of both must be green before anything is downloaded or
+published. The release does not exist yet, so a queued or red e2e still blocks
+publication:
 
 ```bash
 tag=vX.Y.Z
@@ -72,6 +73,17 @@ gh run list --repo MBanucu/opencode-termux-setup \
   --workflow e2e-arm64.yml --commit "$commit"
 gh run watch <run-id> --repo MBanucu/opencode-termux-setup
 ```
+
+[`tools/release-sign.sh`](../tools/release-sign.sh) enforces the same gate
+before it reads the keystore or the APK. It resolves the tag to a commit and
+refuses unless the latest run of each workflow for that exact commit is
+completed successful. Each tag's latest run is selected by run id, not by the
+order `gh run list` prints, so a newer queued, red, cancelled or in-progress
+run fails even when an older green run exists. For `android`, the latest run
+on `vX.Y.Z` is required, and the latest run on `android-vX.Y.Z` is required too
+when that tag has runs; a missing `android-v` run is allowed. For `e2e-arm64`,
+only the latest `v*` tag run counts; the `android-v` run never does. A run for
+`main`, a pull request, or another commit does not count.
 
 The `build` job in the `android` run uploads the
 `opencode-termux-setup-debug-apk` artifact; the `reproducible` job separately
@@ -120,6 +132,11 @@ tools/release-sign.sh \
 
 The script:
 
+- requires the latest `android.yml` run on `vX.Y.Z` (and on `android-vX.Y.Z`
+  when that tag has runs) and the latest `e2e-arm64.yml` run on `vX.Y.Z` to be
+  completed successful before it reads the keystore or the APK; a newer red,
+  queued, cancelled or in-progress run fails even when an older green run
+  exists, and a missing required run fails;
 - refuses missing inputs and refuses a keystore or password file inside this
   checkout;
 - copies the APK to a temporary directory, strips `META-INF/*`, signs it with
@@ -132,6 +149,12 @@ The script:
   passed;
 - removes its temporary files and never prints the passwords.
 
+`--skip-gate` is an emergency bypass, not the normal path. It skips only the
+run check; use it when GitHub cannot report the runs and the release cannot
+wait, re-check the runs by hand, and record the bypass and the tested
+tag/commit in the release notes. Do not use it to publish a red or missing
+run.
+
 If the output says `signer SHA-256 mismatch`, stop. The APK or the key is wrong;
 do not upload it and do not "fix" the expected fingerprint.
 
@@ -139,8 +162,11 @@ do not upload it and do not "fix" the expected fingerprint.
 
 Create the release only after the `full e2e (arm64)` run for the tag is green.
 The tag is already public; creating the release is what publishes the APK, so
-this is where the pre-publication gate is enforced. Use the command the script
-printed. If the release does not exist:
+this is where the pre-publication gate is enforced. `release-sign.sh` prints
+the command only after the latest run of both workflows is green; if it
+refused, do not publish by hand. If you used `--skip-gate` in an emergency,
+stop here and re-check the latest runs before creating the release. If the
+release does not exist:
 
 ```bash
 gh release create vX.Y.Z \
@@ -159,10 +185,13 @@ the printed `gh release upload` command instead.
 
 The script only adds `--clobber` when `--force` was passed. Do not replace an
 existing asset by hand: re-run the script with `--force` only after confirming
-that the replacement is intentional. The release notes should record the APK
-SHA-256 and the signer fingerprint, name the tested commit (the `vX.Y.Z` tag),
-and link the green `full e2e (arm64)` run. The 0.3.0 and 0.4.x notes record the
-hash and fingerprint in the same form.
+that the replacement is intentional. The release notes should record the signed
+APK's SHA-256 and signer fingerprint, name the tested commit (the `vX.Y.Z` tag),
+link the green `full e2e (arm64)` run, and say if `--skip-gate` was used. The
+re-signed APK cannot be byte-identical to the e2e-built debug APK because the
+signature differs; "matches the tested build" means the same tag and commit,
+not the same SHA-256. The 0.3.0 and 0.4.x notes record the hash and fingerprint
+in the same form.
 
 ## 6. Verify the published asset
 
@@ -212,11 +241,22 @@ project fingerprint.
 
 ## If something goes wrong
 
-- **Red e2e:** do not create the release. Fix the tree on `main`, push a new
-  version tag and wait for its runs; never move the tag or publish the failed
-  tree.
-- **Queued e2e:** the phone runner is offline. The gate has not passed; wait for
-  the runner and do not create the release.
+- **Red e2e:** do not create the release. `release-sign.sh` refuses and prints
+  the latest red run URL. Fix the tree on `main`, push a new version tag and
+  wait for its runs; never move the tag or publish the failed tree.
+- **Queued e2e:** the phone runner is offline. `release-sign.sh` refuses and
+  prints the latest queued run URL; wait for the runner and do not create the
+  release.
+- **Gate refusal:** the script names the commit and the latest blocking run.
+  Re-run both workflows for that tag and continue only when the latest run of
+  each is green. A missing required run usually means a tag was not pushed, the
+  wrong repository or ref was queried, or the run belongs to `main` or a pull
+  request; those never satisfy the gate. A missing `android-v` run is allowed
+  when the `v` run is green.
+- **Emergency bypass:** `--skip-gate` is only for a real emergency, such as
+  GitHub being unable to report runs while the release cannot wait. Re-check
+  the runs by hand, then record the bypass and the tested tag/commit in the
+  release notes. It is not a way to publish a red, queued or missing run.
 - **Wrong signer:** stop. Check that `--keystore` and `--alias` point at the
   project key, not a debug or throwaway key. Never regenerate the project key:
   existing installs will refuse the update.

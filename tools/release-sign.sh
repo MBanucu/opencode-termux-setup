@@ -69,11 +69,20 @@ Optional:
   --repo OWNER/REPO           GitHub repository; default MBanucu/opencode-termux-setup
   --apksigner PATH            apksigner binary; default PATH or the Android SDK
   --force                     overwrite an existing output and release asset
+  --skip-gate                 emergency only: skip the tag's CI run check
   -h, --help                  show this help
 
 Environment: APK, VERSION, KEYSTORE, KEY_ALIAS, KEYSTORE_PASSWORD,
 KEY_PASSWORD, KEYSTORE_PASSWORD_FILE, KEY_PASSWORD_FILE,
 EXPECTED_FINGERPRINT, OUT, TAG, GH_REPO, APKSIGNER.
+
+Before signing, the script resolves the tag to a commit and requires the latest
+android.yml and e2e-arm64.yml runs for that commit to be completed successful.
+For android, the latest android-vX.Y.Z run is checked too when that tag has one;
+a missing android-v run is allowed, but e2e only counts the v* tag. A newer
+queued, failed, cancelled or missing run stops it and prints the run URLs.
+--skip-gate bypasses that check; use it only in an emergency and record it in
+the release notes.
 
 The script refuses a keystore or password file inside the repository, fails if
 the signer fingerprint does not match, and prints the exact gh release command.
@@ -96,6 +105,7 @@ tag=${TAG:-}
 repo=${GH_REPO:-$default_repo}
 apksigner=${APKSIGNER:-}
 force=0
+skip_gate=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -168,6 +178,10 @@ while [ $# -gt 0 ]; do
             force=1
             shift
             ;;
+        --skip-gate)
+            skip_gate=1
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -183,6 +197,12 @@ done
 [ -n "$keystore" ] || die "missing --keystore (or KEYSTORE)"
 [ -n "$key_alias" ] || die "missing --alias (or KEY_ALIAS)"
 [ -n "$repo" ] || die "missing --repo (or GH_REPO)"
+
+version=${version#v}
+[[ $version =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || die "invalid version: $version"
+if [ -z "$tag" ]; then
+    tag="v$version"
+fi
 
 resolve_path() {
     local path=$1
@@ -281,6 +301,165 @@ print_upload_cmd() {
     printf '\n'
 }
 
+gate_query_runs() {
+    local workflow=$1
+    local commit=$2
+    gh run list --repo "$repo" --workflow "$workflow" \
+        --commit "$commit" --limit 1000 \
+        --json databaseId,headBranch,headSha,event,status,conclusion,url \
+        --jq '.[] | [(.databaseId|tostring), (.headBranch // ""), (.headSha // ""), (.event // ""), (.status // ""), (.conclusion // ""), (.url // "")] | join("\u001f")'
+}
+
+gate_check_workflow() {
+    local workflow=$1
+    local label=$2
+    local commit=$3
+    local required_ref=$4
+    local optional_ref=${5:-}
+    local runs
+    local id branch sha event status conclusion url
+    local i r wanted latest_id latest_index allowed_ref observed detail note
+    local failed=0
+    local missing_required=0
+    local -a refs=("$required_ref")
+    local -a is_required=(1)
+    local -a run_id=()
+    local -a run_branch=()
+    local -a run_sha=()
+    local -a run_event=()
+    local -a run_status=()
+    local -a run_conclusion=()
+    local -a run_url=()
+
+    if [ -n "$optional_ref" ] && [ "$optional_ref" != "$required_ref" ]; then
+        refs+=("$optional_ref")
+        is_required+=(0)
+    fi
+
+    if ! runs=$(gate_query_runs "$workflow" "$commit"); then
+        die "could not query $workflow runs for $repo at commit $commit; run 'gh auth status' and retry"
+    fi
+
+    while IFS=$'\x1f' read -r id branch sha event status conclusion url; do
+        [ -n "$id" ] || continue
+        run_id+=("$id")
+        run_branch+=("$branch")
+        run_sha+=("$sha")
+        run_event+=("$event")
+        run_status+=("$status")
+        run_conclusion+=("$conclusion")
+        run_url+=("$url")
+    done <<< "$runs"
+
+    for r in "${!refs[@]}"; do
+        wanted=${refs[$r]}
+        latest_id=''
+        latest_index=-1
+        for i in "${!run_id[@]}"; do
+            [ "${run_branch[$i]}" = "$wanted" ] || continue
+            case "${run_event[$i]}" in
+                push|release|workflow_dispatch) ;;
+                *) continue ;;
+            esac
+            [ "${run_sha[$i],,}" = "${commit,,}" ] || continue
+            if [ -z "$latest_id" ] || [ "${run_id[$i]}" -gt "$latest_id" ]; then
+                latest_id=${run_id[$i]}
+                latest_index=$i
+            fi
+        done
+
+        if [ "$latest_index" -lt 0 ]; then
+            if [ "${is_required[$r]}" -eq 1 ]; then
+                printf 'release-sign: release gate: no %s run on %s for commit %s\n' \
+                    "$workflow" "$wanted" "$commit" >&2
+                missing_required=1
+                failed=1
+            else
+                printf 'gate: %s has no run on %s; the %s run alone is enough\n' \
+                    "$label" "$wanted" "$required_ref"
+            fi
+            continue
+        fi
+
+        detail="${run_status[$latest_index]}"
+        [ -z "${run_conclusion[$latest_index]}" ] || detail="$detail/${run_conclusion[$latest_index]}"
+        if [ "${run_status[$latest_index]}" = completed ] && \
+                [ "${run_conclusion[$latest_index]}" = success ]; then
+            printf 'gate: %s latest run %s on %s is green: %s\n' \
+                "$label" "${run_id[$latest_index]}" "$wanted" "${run_url[$latest_index]}"
+        else
+            printf 'release-sign: release gate: latest %s run %s on %s for commit %s is not green (%s): %s\n' \
+                "$workflow" "${run_id[$latest_index]}" "$wanted" "$commit" "$detail" \
+                "${run_url[$latest_index]}" >&2
+            failed=1
+        fi
+    done
+
+    if [ "$missing_required" -eq 1 ] && [ "${#run_id[@]}" -gt 0 ]; then
+        observed=0
+        for i in "${!run_id[@]}"; do
+            detail="${run_status[$i]}"
+            [ -z "${run_conclusion[$i]}" ] || detail="$detail/${run_conclusion[$i]}"
+            note=''
+            if [ "${run_sha[$i],,}" != "${commit,,}" ]; then
+                note="; headSha ${run_sha[$i]} != $commit"
+            else
+                case "${run_event[$i]}" in
+                    push|release|workflow_dispatch) ;;
+                    *) note="; event ${run_event[$i]} is not a tag push or dispatch" ;;
+                esac
+                if [ -z "$note" ]; then
+                    allowed_ref=0
+                    for wanted in "${refs[@]}"; do
+                        if [ "${run_branch[$i]}" = "$wanted" ]; then
+                            allowed_ref=1
+                            break
+                        fi
+                    done
+                    [ "$allowed_ref" -eq 1 ] || note="; ref ${run_branch[$i]} is not one of: ${refs[*]}"
+                fi
+            fi
+            [ -n "$note" ] || continue
+            if [ "$observed" -eq 0 ]; then
+                printf '  runs not counted for %s:\n' "$workflow" >&2
+                observed=1
+            fi
+            printf '  %s [%s %s %s]%s\n' \
+                "${run_url[$i]}" "${run_branch[$i]}" "${run_event[$i]}" "$detail" "$note" >&2
+        done
+    fi
+    return "$failed"
+}
+
+check_release_gate() {
+    command -v gh >/dev/null 2>&1 || \
+        die "gh is not on PATH; the release gate needs gh (or --skip-gate only for an emergency)"
+    command -v git >/dev/null 2>&1 || die "git is not on PATH; cannot resolve tag $tag"
+
+    local commit
+    commit=$(git -C "$root" rev-parse --verify --quiet "refs/tags/${tag}^{commit}") || \
+        die "cannot resolve tag $tag in $root; fetch tags or pass --tag"
+    local release_tag=$tag
+    case "$tag" in
+        android-v*) release_tag=${tag#android-} ;;
+    esac
+    local android_tag="android-$release_tag"
+
+    local failed=0
+    gate_check_workflow android.yml android "$commit" "$release_tag" "$android_tag" || failed=1
+    gate_check_workflow e2e-arm64.yml e2e-arm64 "$commit" "$release_tag" || failed=1
+    if [ "$failed" -ne 0 ]; then
+        die "release gate failed for commit $commit (tag $tag); wait for the latest android and e2e runs to be green, or pass --skip-gate only for an emergency"
+    fi
+    printf 'gate: latest android and e2e-arm64 runs are green for %s at %s\n' "$tag" "$commit"
+}
+
+if [ "$skip_gate" -eq 1 ]; then
+    warn "release gate bypassed with --skip-gate; record the bypass and the tested tag/commit in the release notes"
+else
+    check_release_gate
+fi
+
 [ -f "$keystore" ] || die "keystore not found: $keystore"
 [ -r "$keystore" ] || die "keystore is not readable: $keystore"
 keystore_real=$(require_outside_repo "$keystore" "keystore") || exit 1
@@ -319,11 +498,6 @@ apk_real=$(resolve_path "$apk") || die "cannot resolve APK: $apk"
 apk_bytes=$(wc -c < "$apk_real" | tr -d '[:space:]')
 [ "$apk_bytes" -gt 0 ] || die "APK is empty: $apk"
 
-version=${version#v}
-[[ $version =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || die "invalid version: $version"
-if [ -z "$tag" ]; then
-    tag="v$version"
-fi
 asset_name="opencode-termux-setup-$version.apk"
 if [ -z "$out" ]; then
     out="./$asset_name"
