@@ -18,7 +18,8 @@ What remains is concentrated in three places: the selection/copy UI (1.2),
 mouse encoding and paste wrapping (1.5), and combining marks and emoji (1.6).
 The feed-to-frame measurement (1.8) now has a repeatable harness and a
 hosted-emulator baseline; the XPLORE 2 numbers are still to be taken. The app is
-still on the xterm page; `PageActivity` has only been read, not changed.
+still on the xterm page by default; the read-only command pages can select the
+native surface behind a flag.
 
 The app's terminal page currently uses a WebView and xterm.js. The extracted
 [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
@@ -83,8 +84,11 @@ without losing the terminal features the page has today.
   rows; no long-press UI, handles or clipboard yet.
 - [x] The research note documents the measured WebView/xterm and native-view
   accessibility difference.
-- [ ] The app uses the module. `PageActivity` still loads
-  `assets/terminal.html` in a `WebView`; xterm.js still renders the page.
+- [x] The read-only command pages can select the module's `TerminalView`
+  through the default-off `terminal_native` flag; xterm remains the default.
+- [ ] The app uses the module for the interactive page and by default.
+  `PageActivity` still loads `assets/terminal.html` in a `WebView` unless the
+  flag is on; xterm.js still renders every default launch.
 
 ## Structure
 
@@ -116,28 +120,160 @@ state: chars, foreground, background, attributes and wrap flags per row.
 
 ## Phase 0 — decide the shape
 
-- [ ] Choose the integration surface. Prefer a new native terminal page (or a
-  `TerminalSurface` abstraction) over editing `PageActivity` in place; it is
-  1,405 lines of WebView-specific code.
-- [ ] Add a `terminal_native` flag to `TerminalActivity` / `PageActivity`,
+- [x] Choose the integration surface. The app uses a `TerminalSurface` seam
+  inside `PageActivity`, not a fork of the activity and not a second copy of the
+  run, resize or accessibility machinery.
+- [x] Add a `terminal_native` flag to `TerminalActivity` / `PageActivity`,
   default off, so the old page and the native page can run side by side.
 - [ ] Record baseline evidence from the xterm page: 80x29 / 80x44 screenshots,
   typing, resize, scrolling, selection/copy, accessibility dump.
-- [ ] Define parity for this app, not for every terminal:
-  - scrollback depth (the xterm page uses 3000) and touch scrolling;
+- [x] Define parity for this app, not for every terminal:
+  - scrollback depth (xterm 3000 rows; native 5000) and touch scrolling;
   - selection and copy, including the existing copy-all key;
   - hardware/IME key encoding (the footer keys can keep sending bytes directly);
   - query replies (DA, DSR, OSC 10/11, kitty, DCS);
   - mouse, bracketed paste and focus events if the opencode TUI uses them;
   - wide/combining characters and the `SGR` attributes the pages use;
   - 80 columns, the `terminal_font` extra, and `terminal_fraction` heights.
-- [ ] Set a frame-time / jank budget for an 80x24 and an 80x44 TUI.
-- [ ] Decide how long the xterm fallback remains after the native page ships.
-- [ ] Document the chosen scrollback, selection and fallback decisions in this
+- [ ] Set a frame-time / jank budget for an 80x24 and an 80x44 TUI. The budget
+  belongs to
+  [`MBanucu/android-accessible-terminal#15`](https://github.com/MBanucu/android-accessible-terminal/issues/15);
+  this app adopts its numbers and does not invent them.
+- [x] Decide how long the xterm fallback remains after the native page ships:
+  it stays selectable through Phase 3 and is removed in Phase 4 only after the
+  native surface has been the default on the target phone for two consecutive
+  releases and at least 30 days.
+- [x] Document the chosen scrollback, selection and fallback decisions in this
   file or the module README.
 
 Gate: the flag exists, the baseline is recorded, and the parity checklist is
 agreed.
+
+### Decision: native read-only surface (December 2026)
+
+The seam is `TerminalSurface` in
+[`PageActivity`](../android/app/src/main/java/io/github/mbanucu/opencodesetup/PageActivity.java).
+`PageActivity` keeps the page furniture, the progress strip, the footer key
+rows, `LiveStream`, the control port and `live-output.txt`. A surface owns only
+the renderer:
+
+- `XtermSurface` is the unchanged `WebView` and is the default for every launch.
+- `NativeTerminalSurface` wraps
+  `io.github.mbanucu:android-accessible-terminal:0.3.0`, pinned exactly in the
+  version catalog. It has no transitive dependencies, `minSdkVersion 24`, and
+  the same GPL-3.0-or-later licence as this app.
+- `terminal_native=true` selects the native surface only when
+  `terminal_input` is false. The interactive opencode page keeps xterm until
+  Phase 3 because its keyboard, paste, raw-input and focus paths are not wired
+  to the native view yet.
+- The native view is `setReadOnly(true)` with a 5000-row history limit, fed the
+  PTY bytes unchanged. It publishes `screenText()` on the same 250 ms cadence as
+  the xterm page, and only when the text changed, so `live-output.txt` keeps its
+  shape and the screen text includes scrollback.
+- Copy-all uses `screenText()`; the read-only native footer gets a copy key in
+  the last cell. AAT's long-press selection, handles and copy remain available
+  on the view itself.
+- The flag is accepted by `TerminalActivity` and by the page that offers the
+  command (`InstallActivity`, `CheckActivity`, `UninstallActivity`);
+  `TerminalActivity.start` forwards it, so launching a parent with
+  `--ez terminal_native true` exercises the same read-only flow on the native
+  surface. The interactive opencode launch stays on xterm even when the flag is
+  set, because `terminal_input` is true.
+- `terminal_fraction` keeps working: the frame is the same view, and the native
+  view's `setSizeListener` reports the grid to the existing control-port
+  `resizePty` path.
+- `terminal_font` is mapped to AAT through a configuration whose `fontScale` is
+  `fontPx / 9`, the size xterm's `?font=` sets. AAT then applies its own
+  80-column fit, which is deliberate: at the 80-column floor the grid is the
+  same at any requested size, and on a wide screen a smaller size buys rows.
+  AAT reserves the last row for the typed line even in read-only mode, so at a
+  fixed pixel height the native page has one row fewer than xterm; the baseline
+  capture adjusts the fraction to 29 and 44 rows rather than assuming the same
+  fraction produces them.
+- Terminal queries are answered: `setReplySink` sends the reply bytes back
+  through `LiveStream`, the same path xterm's emulator replies on.
+- `screenText()` and row accessibility nodes replace the single
+  `contentDescription`; the page stops publishing an accessibility update while
+  a command streams, as the xterm path already did.
+
+`Waiting scripts`, `outputLoaded` and the xterm JavaScript bridge stay for the
+default path. Removing them is Phase 4, not this phase.
+
+### Baseline capture (phone, not yet recorded)
+
+The main agent records this on the target phone. It is not claimed by the
+change that added the native surface.
+
+The terminal page is not exported, so adb cannot start it as `shell`. Use the
+debug APK and test APK from the same CI artifact set (`assembleDebug` and
+`assembleDebugAndroidTest`) and `run-as`; the F-Droid release APK is not
+debuggable and reaches the page only through the app's own buttons, which do
+not set the flag. This is a grid and text baseline, not a frame measurement,
+so the debug build is enough.
+
+1. xterm: adjust `frac` until `events.log` reports
+   `resize:{"cols":80,"rows":29,...}`, then 44 rows. Save the screenshot, the
+   output file, the `resize:` line and the fraction used.
+2. Repeat at the same two fractions with `--ez terminal_native true`; the page
+   logs `terminal:native` and its own `resize:` line. Save the same four
+   things.
+3. On both surfaces exercise: typing (xterm only on the interactive page),
+   keyboard open/close and a resize broadcast or rotation, scrolling through
+   long output, selection/copy, and `uiautomator dump` for the accessibility
+   tree.
+4. Compare screenshots at cell level, the published text, the resize path and
+   the accessibility dump. Write the result here; do not record frame numbers
+   until AAT #15 owns a budget.
+
+The direct launches, so the clipboard and the files are the phone's own. The
+exported launcher page is started first so the app is in the foreground when
+`run-as` starts the non-exported terminal:
+
+```bash
+pkg=io.github.mbanucu.opencodesetup
+files="/sdcard/Android/data/$pkg/files"
+# Adjust until events.log reports 80x29, then 80x44.
+frac=0.55
+
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
+  -e terminal_command 'seq 1 200' \
+  -e terminal_label baseline -e terminal_description - \
+  -e terminal_title baseline-xterm -e terminal_font 8 \
+  --ef terminal_fraction "$frac" --ez terminal_native false \
+  -e screen_file baseline-xterm-80x29.txt
+sleep 6
+adb shell cat "$files/baseline-xterm-80x29.txt"
+adb shell grep 'resize:' "$files/events.log" | tail -3
+adb exec-out screencap -p > baseline-xterm-80x29.png
+# repeat with the fraction that reports 80x44, writing baseline-xterm-80x44.*
+
+# native: same page, different renderer
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
+adb shell run-as "$pkg" am start -n "$pkg/.TerminalActivity" \
+  -e terminal_command 'seq 1 200' \
+  -e terminal_label baseline -e terminal_description - \
+  -e terminal_title baseline-native -e terminal_font 8 \
+  --ef terminal_fraction "$frac" --ez terminal_native true \
+  -e screen_file baseline-native-80x29.txt
+sleep 6
+adb shell cat "$files/baseline-native-80x29.txt"
+adb shell grep 'resize:' "$files/events.log" | tail -3
+adb exec-out screencap -p > baseline-native-80x29.png
+# repeat with the same 80x44 fraction, writing baseline-native-80x44.*
+```
+
+`terminal_fraction` and `terminal_native` are read when the page is created, so
+each run force-stops first; a reused page would keep the previous height and
+renderer. If `run-as` says the package is not debuggable, the release APK is
+installed instead of the CI debug one.
+
+`terminal_native` is also accepted on `CheckActivity`, `InstallActivity` and
+`UninstallActivity` and forwarded to their terminal page, which is the path a
+phone test uses for the real install/check flow. Those pages are not exported
+either, so the same `run-as` rule applies.
 
 ## Phase 1 — terminal behavior
 
@@ -338,12 +474,16 @@ footer rows, the progress strip and `live-output.txt`.
 
 ### 2.1 Read-only pages first
 
-- [ ] Migrate the command/output pages that do not take typing (install, check,
-  logs) behind the flag.
+- [x] Migrate the command/output pages that do not take typing (install, check,
+  logs) behind the flag. `terminal_native=true` on a page with
+  `terminal_input=false` selects `NativeTerminalSurface`; the default and the
+  interactive page stay on xterm.
 - [ ] Compare screenshots, the output file, resize and accessibility against the
   xterm baseline.
-- [ ] Look for long-output behaviour: scrollback, copy-all, and the last line
-  staying visible.
+- [x] Look for long-output behaviour: scrollback, copy-all, and the last line
+  staying visible. `NativeTerminalTest` feeds 150 rows, checks that the first
+  row is still in `screenText()`, taps copy-all, and resizes the running PTY
+  through the native grid.
 
 Gate: the read-only pages pass the app suite with the flag on, with xterm still
 available as the fallback.

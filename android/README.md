@@ -42,7 +42,7 @@ gh run watch --repo MBanucu/opencode-termux-setup
 ```
 
 On Termux, the same build is one command; it finds the SDK, checks platform 35,
-build-tools 35.0.0 and the bionic aapt2, and never writes `local.properties`:
+build-tools 36.0.0 and the bionic aapt2, and never writes `local.properties`:
 
 ```bash
 tools/termux-build.sh                       # checkBuildEnv + assembleDebug
@@ -50,19 +50,22 @@ tools/termux-build.sh --offline lintDebug assembleDebugAndroidTest
 ```
 
 [`../docs/termux-build.md`](../docs/termux-build.md) records the wrapper
-checksum, the androidTest lockfile and the toolchain decision (still AGP 8.7.3 /
-Gradle 8.9).
+checksum, the androidTest lockfile and the toolchain (AGP 9.5.2 / Gradle 9.9.2).
 
 The APK is uploaded as the `opencode-setup-debug-apk` artifact, and attached to
 the latest release.
 
 ## Constraints kept from the reference app
 
-- **No libraries to resolve.** No AndroidX, no networking, no analytics — four
-  small activities plus one `BroadcastReceiver`, so `assembleDebug` needs only the
-  SDK. The terminal is xterm.js 5.5.0 (MIT), vendored under `app/src/main/assets/`
-  with its licence and loaded from `file:///android_asset`; the WebView has
-  network loads blocked and never leaves that asset.
+- **Two pinned libraries, nothing else.** The app resolves
+  `io.github.mbanucu:termux-run-command:0.1.0` (AAR) and
+  `io.github.mbanucu:termux-result:0.1.0` (JAR) from Maven Central, pinned in
+  `gradle/libs.versions.toml`, for the Termux `RUN_COMMAND` intent and its
+  result. No AndroidX, no networking, no analytics — four small activities plus
+  one `BroadcastReceiver`. The terminal is xterm.js 5.5.0 (MIT), vendored under
+  `app/src/main/assets/` with its licence and loaded from
+  `file:///android_asset`; the WebView has network loads blocked and never
+  leaves that asset.
 - **One permission**, `com.termux.permission.RUN_COMMAND`, owned by Termux. It is
   requested at the moment of use, and a denial is explained instead of retried.
 - **`allow-external-apps=true`** must be set in `~/.termux/termux.properties`; if
@@ -93,10 +96,12 @@ The classes are split by dependency in `test/e2e-groups.sh`:
   Android asks for `com.termux.permission.RUN_COMMAND`, and a denial produces the
   explanation with a link to the app settings. None of this downloads opencode,
   so it runs on the hosted x86_64 emulator.
-- **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest` and
-  `PtyResizeTest`: terminal geometry, the PTY width/height a command actually
-  sees, raw escape rendering and live resizing. They run commands in Termux but
-  install nothing, so they also run in `--ui-only`.
+- **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest`,
+  `PtyResizeTest` and `NativeTerminalTest`: terminal geometry, the PTY
+  width/height a command actually sees, raw escape rendering, live resizing, and
+  the native read-only surface behind `terminal_native=true` (rendering,
+  scrollback, copy-all and the same resize path). They run commands in Termux
+  but install nothing, so they also run in `--ui-only`.
 - **`install`** — `SetupFlowInstallTest`. **Remove really removes**: it presses
   the page's action, waits for Termux's output, then asks "Check setup" until
   Termux reports `opencode is not installed`; **Start setup really installs**:
@@ -187,8 +192,8 @@ app/src/main/java/io/github/mbanucu/opencodesetup/
   UninstallActivity.java  # keep-or-delete page, one command per choice
   AdbCommandActivity.java # the same actions for adb, answers through a file
   Commands.java           # the command strings, defined once
-  TermuxCommands.java     # the single place that builds a RUN_COMMAND intent
-  RunCommandReceiver.java # parses Termux's result bundle
+  TermuxCommands.java     # the wrapper text; sends TermuxCommand's intent
+  RunCommandReceiver.java # formats TermuxResult for the page and last-result.txt
 app/src/main/assets/      # terminal.html and the vendored xterm.js (MIT)
 app/src/main/res/values/  # strings (all user-facing text), theme
 ```

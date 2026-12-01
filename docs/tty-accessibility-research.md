@@ -351,9 +351,9 @@ PTY — the same code Termux runs.
 - **Costs:** it is a `View` that draws into a bitmap: `TerminalView` itself is
   exactly the "one opaque node" object described above, so **using it does not by
   itself fix accessibility** — the virtual-node layer still has to be written (or
-  contributed upstream). It also drags in Termux's session/bootstrap assumptions,
-  and the app currently has *no* dependencies on purpose ("No AndroidX, no
-  networking, no analytics").
+  contributed upstream). It also drags in Termux's session/bootstrap assumptions;
+  this app keeps its runtime dependencies to the two Termux intent artifacts and
+  the terminal module, with no AndroidX, networking or analytics.
 - **Effort:** days. **Risk:** medium (new dependency, new lifecycle, upstream
   direction). **Also** replaces the PTY, so it supersedes the socket/`script`/
   `stty` machinery.

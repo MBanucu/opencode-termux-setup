@@ -1,5 +1,7 @@
 # opencode on Termux (Android / aarch64)
 
+![An opencode session in Termux: the prompt "Write a haiku about a phone that codes", the agent's thought block, its answer — "Small screen starts to glow / Logic blooms beneath my thumbs / Phone writes its own code" — and the footer showing Big Pickle Default](docs/images/termux-session.png)
+
 How to install [OpenCode](https://opencode.ai) — the open-source AI coding agent — **natively** inside Termux, with no proot, no glibc-runner and no patchelf shims. Updates arrive through `pkg upgrade` like any other Termux package.
 
 Verified on the device this repo was written on:
@@ -9,7 +11,7 @@ Verified on the device this repo was written on:
 | Platform | Termux on Android 15 (API 35) |
 | Architecture | `aarch64` |
 | Termux prefix | `/data/data/com.termux/files/usr` |
-| Installed | `opencode v2.3.2` (native Bionic, ~209 MB) |
+| Installed | `opencode v2.4.2` (native Bionic, ~209 MB) |
 | Command | `$PREFIX/bin/opencode` |
 
 ## Quick install
@@ -54,7 +56,7 @@ writes its output to the same file when it finishes.
 
 ### Building and testing on the device
 
-The workflow in `.github/workflows/android.yml` is still the compiler of record, but a change can be built and checked here without pushing. The Gradle build is one command: `tools/termux-build.sh` finds `$HOME/android-sdk`, refuses to run without platform 35, build-tools 35.0.0 and Termux's bionic aapt2, and passes the aapt2 override only for this process. It never writes `local.properties`.
+The workflow in `.github/workflows/android.yml` is still the compiler of record, but a change can be built and checked here without pushing. The Gradle build is one command: `tools/termux-build.sh` finds `$HOME/android-sdk`, refuses to run without platform 35, build-tools 36.0.0 and Termux's bionic aapt2, and passes the aapt2 override only for this process. It never writes `local.properties`.
 
 ```bash
 tools/termux-build.sh                       # checkBuildEnv + assembleDebug
@@ -62,7 +64,7 @@ tools/termux-build.sh --offline lintDebug assembleDebugAndroidTest
 tools/termux-build.sh --check               # print the resolved SDK and aapt2
 ```
 
-`android/local.properties.example` is the manual alternative for an IDE. [`docs/termux-build.md`](docs/termux-build.md) records the toolchain decision (still AGP 8.7.3 / Gradle 8.9), the wrapper checksum, the androidTest lockfile and the measured configuration-cache times.
+`android/local.properties.example` is the manual alternative for an IDE. [`docs/termux-build.md`](docs/termux-build.md) records the toolchain (AGP 9.5.2 / Gradle 9.9.2), the wrapper checksum, the androidTest lockfile and the measured configuration-cache times.
 
 The device suite needs the adb tools from [`test/requirements.txt`](test/requirements.txt) in a local venv; the first install is the only step that needs the network:
 
@@ -73,14 +75,37 @@ test/.venv/bin/pip install -r test/requirements.txt
 bash test/local-build.sh          # build, then the app and sample suites
 ```
 
-`test/requirements.txt` pins `adb-harness[mdns]`, which supplies the `adb-connect` and `adb-watch` commands: discovery and reconnection are its job, and `test/android-e2e.sh` calls `test/.venv/bin/adb-connect` (or a console script on `PATH`) before the suite. The harness documents exit `0` connected, `1` no service, `2` usage and `3` missing prerequisite; version 0.2.3 still reports a missing `python-zeroconf` as `1`, so the e2e script checks `adb` and `zeroconf` itself and exits `3` with an install hint before discovery runs. To keep a later run offline, reuse the venv or cache the wheels:
+`test/requirements.txt` pins `adb-harness[mdns]`, which supplies the `adb-connect` and `adb-watch` commands: discovery and reconnection are its job, and `test/android-e2e.sh` calls `test/.venv/bin/adb-connect` (or a console script on `PATH`) before the suite. The harness documents exit `0` connected, `1` no service, `2` usage and `3` missing prerequisite; version 0.2.3 still reports a missing `python-zeroconf` as `1`, so the e2e script checks `adb` and `zeroconf` itself and exits `3` with an install hint before discovery runs.
+
+The same pin installs `test-timings`, the published tool behind the ETA, history and steps output (it also carries a `check` regression gate, not wired into this suite yet). `test/android-e2e.sh` runs `test/.venv/bin/test-timings` (or a console script on `PATH`) with `--db test/.timings.db`; there is no copy under `test/`, and `test/timings-pin-test.sh` fails if one comes back or the pin moves. Without it the suite still runs, just without the timing history and estimate. Its commands can be run by hand:
+
+```bash
+test/.venv/bin/test-timings history --db test/.timings.db
+test/.venv/bin/test-timings eta --class <class> --run <id> --log <log> --db test/.timings.db
+```
+
+To keep a later run offline, reuse the venv or cache both wheels:
 
 ```bash
 test/.venv/bin/pip download -r test/requirements.txt -d test/.deps
 test/.venv/bin/pip install --no-index --find-links test/.deps -r test/requirements.txt
 ```
 
+On the aarch64 phone this cache does not work for `zeroconf`: there is no
+cp314 wheel, so `pip download` tries to build it. The phone already has
+`zeroconf` installed, so create the venv with `--system-site-packages` and
+install the two pinned packages normally:
+
+```bash
+python3 -m venv --system-site-packages test/.venv
+test/.venv/bin/pip install -r test/requirements.txt
+```
+
+`test/timings-pin-test.sh` checks the pin without a network or a device, so it runs in CI's fast `metadata` job.
+
 `test/local-build.sh` finds the SDK, writes the git-ignored `android/local.properties`, points the Android Gradle Plugin at Termux's aarch64 `aapt2`, and hands both APKs to `test/android-e2e.sh`. It then builds the sample APKs and runs their checks from the same command, so every suite has one entry; `--skip-samples` leaves them out and `--samples` runs only them. Both APKs must be built by the same run: CI signs each one with its own throwaway debug keystore, so a locally built app paired with a CI test APK fails immediately with a permission denial. A local build is also not byte-identical to CI's, because aapt2 16.0.0.4 packages resources differently — the reproducible release job stays the authority for that. `bash test/adb-watch-test.sh` checks that the installed watcher reconnects after the transport drops.
+
+`samples/build.sh` is a thin wrapper too: the sample's aapt2/javac/d8/package/sign pipeline is `third_party/termux-apkbuild`, vendored verbatim and pinned at v1.2.1 by `VERSION` and `SHA256SUMS`. Re-vendor from a checkout of the tag with `bin/apkbuild-vendor third_party/termux-apkbuild`; `test/test_apkbuild.py` fails if the copy drifts or if a build step grows back into the wrapper. The sample's own conventions — the xterm assets copied in at build time, JNI naming, the output path and the adb watcher — stay in that script.
 
 ### Two e2e tiers: hosted UI/pty, self-hosted full setup
 
@@ -102,9 +127,9 @@ bash test/e2e-groups-test.sh                 # check the split and refusal logic
 
 `--ui-only` selects the `ui` and `pty` phases and **refuses** an install-dependent class or method instead of running it and skipping assertions. The install phase is never merely skipped: in full mode `test/android-e2e.sh` requires the `install` class's exact test count, and in UI mode it refuses the group before touching adb.
 
-The hosted job is [`emulator-ui.yml`](.github/workflows/emulator-ui.yml), named **`ui-only`**, on `push` to `main` and `workflow_dispatch`. It boots an API 35 `google_apis` x86_64 AVD with KVM, installs a debuggable Termux (for `RUN_COMMAND` and the PTY), asserts opencode is absent, and uploads every phase's instrumentation output. It is not the setup-flow gate and must not be labelled as one.
+The hosted job is [`emulator-ui.yml`](.github/workflows/emulator-ui.yml), named **`ui-only`**, on `push` to `main` and `workflow_dispatch`. It boots an API 35 `google_apis` x86_64 AVD with KVM, installs a debuggable Termux (for `RUN_COMMAND` and the PTY), asserts opencode is absent, and uploads every phase's instrumentation output. It is not the setup-flow gate and must not be labelled as one. Its `script:` is one command that calls `.github/scripts/emulator-ui.sh`, because the action splits `script` on newlines and runs each line in its own shell; `test/emulator-script-test.py` fails, without a device, if a multi-line block or a missing/non-executable script file comes back.
 
-The full gate is [`e2e-arm64.yml`](.github/workflows/e2e-arm64.yml), a `workflow_dispatch` job on a self-hosted `android-arm64` runner. It is opt-in until such a runner exists: dispatching it without one leaves the job **queued and blocked**, never succeeded. Do not add `continue-on-error`, an x86_64 fallback, or a conditional skip - any of those would green the release gate without the real install.
+The full gate is [`e2e-arm64.yml`](.github/workflows/e2e-arm64.yml), on the self-hosted `android-arm64` runner, and it runs **when a release is published** (or by manual dispatch). The ref is the release tag, so the tested tree is the released tree. It does not run on pull requests or on every merge: the runner is the maintainer's phone, and a run wakes and unlocks it and removes and reinstalls the real opencode package. That also means it cannot be a required status check, which only applies to pull requests. If the runner is offline the job stays **queued and blocked**, never succeeded; do not add `continue-on-error`, an x86_64 fallback, or a conditional skip - any of those would green the gate without the real install.
 
 Neither hosted job can prove the full flow. opencode-bionic is an aarch64 **Bionic** build, `install.sh` rejects any other `uname -m`, and an x86_64 emulator cannot execute that ELF. API 35 ARM translation is for APK native libraries, not for a Termux userspace running aarch64 ELF binaries; treating a translated install as a pass would be a false green. The full suite needs a real aarch64 phone, which is that self-hosted runner.
 
@@ -115,7 +140,13 @@ bash test/fdroid-metadata-test.sh                        # strict, as on main
 ALLOW_MISSING_TAG=1 bash test/fdroid-metadata-test.sh    # as on a pull request
 ```
 
-Every suite run is recorded instead of taking screenshots. `test/android-e2e.sh` streams the screen into the git-ignored `test/recordings/<run>.mp4` (`--no-record` skips it): `screenrecord` hands out raw H.264 on the device and ffmpeg writes it as a fragmented MP4 while the run is still going, with one short index pass at the end so the file can be seeked. It also writes `<run>.json` mapping each milestone a test marked with `TestMilestones.mark(...)` to its second in the video. Tests log the device's monotonic uptime and the harness reads the same clock when it starts recording, so a milestone's second is a subtraction rather than a guess. Nothing is extracted during a run: `python3 test/frames.py list --milestones test/recordings/<run>.json` prints the milestones, and `python3 test/frames.py extract --recording <run>.mp4 --milestones <run>.json --names installed --out $TMPDIR/frames` (or `--all`, `--at 12.5,40`) writes the PNGs when asked for. `python3 test/frames.py idle --recording <run>.mp4 --milestones <run>.json` goes the other way and lists the spans where nothing on screen moved, by subtracting the video from itself, so a slow stretch can be told apart from a slow test. Each still span is reported as either work — inside a window a test declares with `TestMilestones.busy(...)`, like the real uninstall and install — or latency, the wait between an action and the page it opens; only the second is time the app could save.
+Every suite run is recorded instead of taking screenshots. `test/android-e2e.sh` records through [screenstream](https://github.com/MBanucu/screenstream), not `screenrecord`: it installs the pinned APK (`0.5.1`, SHA-256 pinned in `test/record.py`, downloaded once into `test/.cache/` or named by `SCREENSTREAM_APK`) and writes one run folder under the git-ignored `test/recordings/<run>/`. `--no-record` skips it and needs neither the APK nor `screenstream-client`.
+
+The folder is the screenstream contract, not a bespoke sidecar: `run.json` (source, version, APK SHA, `recording_from_ns`, `mark_clock`, marks, gestures, artifacts, restore bookkeeping), `screen.mp4` (fragmented MP4), `screen.frames.csv` (`number,pts_ms,device_ns` for every frame), and the UI recorder's `index.csv`, `events.ndjson`, `ui-NNNNN.json`, `latest.json` and `actions.jsonl`. `ui_record` is on for the whole run, so a failing test has the accessibility tree at the moment it failed, not only the pixels. The suite's custom `RecordingTestRunner` connects UI Automator with `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`; without it, Android stops screenstream's accessibility service as soon as the first `UiDevice` appears.
+
+A milestone is one `ui_marker` control call from the instrumentation, made by `TestMilestones.mark(...)` through UI Automator's shell identity. The reply's `device_ns` is stored unchanged in `run.json`; its position in the MP4 is `device_ns - recording_from_ns`, and `screen.frames.csv` names the exact recorded frame. If the reply carries no clock (no run, or the provider refused), the mark falls back to the test process's `SystemClock.elapsedRealtimeNanos()` - the same device clock the recorder uses - and `run.json` records `mark_clock`, each mark's `via`, and `fallback_marks` so the substitution is explicit. There is no host/device clock fit and no `/proc/uptime` reading. Nothing is extracted during a run: `python3 test/frames.py list test/recordings/<run>` prints the milestones and their frames, `python3 test/frames.py extract test/recordings/<run> --names installed --out $TMPDIR/frames` (or `--all`, `--at 12.5,40`) writes the PNGs, and `python3 test/frames.py idle test/recordings/<run>` lists the spans where nothing on screen moved, by subtracting the video from itself. Each still span is reported as either work — inside a window a test declares with `TestMilestones.busy(...)`, like the real uninstall and install — or latency, the wait between an action and the page it opens; only the second is time the app could save. `test/recording-check.py` verifies the artifact at the end of a recorded run, and CI uploads the run folder and the extracted frames.
+
+Both CI tiers record: the hosted `ui-only` emulator job and the self-hosted arm64 full suite. The full arm64 suite still needs a real aarch64 phone, so a PR cannot link that run; the hosted job proves the same recording, milestone-map and `frames.py` path on an API 35 emulator.
 
 F-Droid packaging lives in [`fdroiddata/`](fdroiddata/): the metadata recipe, the submission notes, and the reproducibility settings the release build uses.
 
@@ -215,10 +246,12 @@ The packaging work belongs to [bd-loser/opencode-bionic](https://github.com/bd-l
 The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
-`io.github.mbanucu:android-accessible-terminal` (0.2.0 is the first release there).
-The app does not link it yet: [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
-is the plan for replacing the xterm.js page with it. When it does, that repository
-at the pinned version is the corresponding source for the library.
+`io.github.mbanucu:android-accessible-terminal` (0.3.0 is the pinned release).
+The app links it behind the default-off `terminal_native` flag on the read-only
+command pages; xterm.js remains the default and still renders the interactive
+opencode page. [`docs/terminal-module-roadmap.md`](docs/terminal-module-roadmap.md)
+is the plan for the remaining phases. That repository at the pinned version is
+the corresponding source for the library.
 
 ## Licence
 

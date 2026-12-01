@@ -14,9 +14,14 @@ exercises it on a device.
 
 The sample is deliberately not a Gradle module: on the device this repository
 was written on, Gradle's `aapt2` has no aarch64 build, and a sample should be a
-directory of files you can read. `build.sh` does what Gradle would do — `aapt2
-link`, `javac`, `d8`, zip in the dex, `zipalign`, `apksigner` — and needs only
-the SDK that `test/local-build.sh` already uses.
+directory of files you can read. The build pipeline is
+[`third_party/termux-apkbuild`](../third_party/termux-apkbuild), vendored
+verbatim and pinned at v1.2.1 by `VERSION`; `build.sh` is a thin wrapper that
+supplies the conventions below and needs only the SDK that
+`test/local-build.sh` already uses. To re-vendor, run
+`bin/apkbuild-vendor third_party/termux-apkbuild` from a checkout of the pinned
+tag; `python3 -m unittest discover -s test` fails if the copy drifts from
+`VERSION`/`SHA256SUMS` or if a build step grows back into `build.sh`.
 
 ```bash
 bash samples/build.sh xterm-a11y   # -> samples/out/xterm-a11y.apk

@@ -20,6 +20,15 @@ name: emulator-ui
 
 on:
   workflow_dispatch:
+    inputs:
+      instrument_timeout:
+        description: >-
+          Seconds allowed per instrumentation call (default 600). A short value
+          such as 5 proves the timeout path fails with a named error and still
+          uploads the partial logs.
+        required: false
+        default: '600'
+        type: string
   push:
     branches: [main]
     paths:
@@ -55,10 +64,44 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # test/frames.py is the "when asked" half of the recording: it reads the
+      # screenstream MP4 with ffmpeg, and this job extracts every milestone so a
+      # green run proves the frame map as well as the suite.
+      - name: ffmpeg for the frame tools
+        run: |
+          command -v ffmpeg >/dev/null || {
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          }
+          ffmpeg -version | head -1
+
+      # The script only needs the timing console script, but adb-harness comes
+      # from the same pin and is the offline path this repository documents:
+      # fill test/.deps once, then install with --no-index.
+      - name: Install the e2e requirements
+        run: |
+          set -euo pipefail
+          python3 -m venv test/.venv
+          test/.venv/bin/pip download --quiet --disable-pip-version-check \
+            -r test/requirements.txt -d test/.deps
+          test/.venv/bin/pip install --quiet --disable-pip-version-check \
+            --no-index --find-links test/.deps -r test/requirements.txt
+
       # Fail before the emulator boots if the selection no longer matches the
       # classes, or if --ui-only would admit an install-dependent test.
       - name: Check the e2e group split
         run: bash test/e2e-groups-test.sh
+
+      # The action runs each newline-separated line of `script` in its own
+      # `/bin/sh -c`, so an inline block loses shell state. This guard reads
+      # the workflow and fails without a device if the block moves back in.
+      - name: Check the emulator script is one line
+        run: python3 test/emulator-script-test.py
+
+      # No vendored timing copy, an exact pin, and a console script that matches
+      # it. This job installed the requirements, so the version check runs too.
+      - name: Check the timings pin
+        run: bash test/timings-pin-test.sh
 
       # KVM has to be readable by the runner user, not only root. Without this
       # the emulator falls back to software and eventually times out.
@@ -75,7 +118,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
           yes | "$manager" --licenses >/dev/null 2>&1 || true
-          "$manager" "platforms;android-35" "build-tools;35.0.0" "platform-tools" >/dev/null
+          "$manager" "platforms;android-35" "build-tools;36.0.0" "platform-tools" >/dev/null
           echo "sdk=$sdk" >>"$GITHUB_ENV"
 
       # assembleDebugAndroidTest compiles the classes the selection names. A
@@ -97,8 +140,15 @@ jobs:
 
       - name: Run ui-only instrumentation
         uses: reactivecircus/android-emulator-runner@v2
+        # The emulator alone may take 1200 s (20 min) to boot. 45 minutes leaves
+        # ~25 for the Termux bootstrap, package install, APK installs and three
+        # phases, is half the job's 90-minute cap, and sits above the per-call
+        # bounds so a hang fails with a named error before this backstop.
+        timeout-minutes: 45
         env:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
+          # Push runs have no inputs; the default keeps 600 s there.
+          INSTRUMENT_TIMEOUT: ${{ inputs.instrument_timeout || '600' }}
         with:
           api-level: 35
           target: google_apis
@@ -121,13 +171,23 @@ jobs:
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/e2e-logs"
+          # The start marker is written before the first long call, so it also
+          # exists when the run died before instrumentation produced a log.
+          [ -s "$dir/phase.log" ] || {
+            echo "::error::phase.log is missing: the run never reached a phase marker"; exit 1;
+          }
+          grep -q 'start' "$dir/phase.log" || {
+            echo "::error::phase.log has no start marker"; exit 1;
+          }
+          echo "== phase markers =="
+          cat "$dir/phase.log"
           for file in setup-ui.log terminal.log denial.log; do
             [ -s "$dir/$file" ] || {
               echo "::error::$file is missing: that phase did not run"; exit 1;
             }
           done
           grep -qF 'OK (3 tests)' "$dir/setup-ui.log"
-          grep -qF 'OK (13 tests)' "$dir/terminal.log"
+          grep -qF 'OK (18 tests)' "$dir/terminal.log"
           grep -qF 'OK (1 test)' "$dir/denial.log"
           if [ -e "$dir/install.log" ]; then
             echo "::error::the install phase ran in the ui-only job"; exit 1
@@ -143,3 +203,13 @@ jobs:
           name: emulator-ui-instrumentation
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: error
+
+      # The MP4, run.json, frame sidecar and UI files, so a red run can be
+      # opened at the milestone that failed instead of reproducing it.
+      - name: Upload the screenstream run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-ui-recording
+          path: test/recordings
+          if-no-files-found: warn

@@ -14,15 +14,18 @@ Two AGP defaults make a build depend on the machine rather than on the source:
 | `buildFeatures.buildConfig` | generated `BuildConfig.java` derived from the build environment | `buildConfig = false` |
 
 Both live in `android/app/build.gradle.kts`. Neither adds anything the app uses:
-there is no dependency to report and no `BuildConfig` field in the source.
+the dependency list is not needed at runtime and there is no `BuildConfig` field
+in the source.
 
 Everything else is already deterministic in this project:
 
-- **No dependencies in the APK**, so no resolution order or version drift can
-  enter it. (The androidTest APK has dependencies, pinned by
+- **Three dependencies, pinned exactly.** `termux-run-command:0.1.0`,
+  `termux-result:0.1.0` and `android-accessible-terminal:0.3.0` come from Maven
+  Central by their fixed coordinates, so no range or drift can choose a
+  different byte. (The androidTest APK also has dependencies, pinned by
   `android/app/gradle.lockfile`; it never enters the release APK.)
 - **One source set**, no flavours, no splits, no native code.
-- **Pinned toolchain**: Gradle wrapper 8.9, AGP 8.7.3, `compileSdk 35`,
+- **Pinned toolchain**: Gradle wrapper 9.9.2, AGP 9.5.2, `compileSdk 35`,
   `targetSdk 35`, `minSdk 24`, Java 17. The AGP and SDK levels live in
   `android/gradle/libs.versions.toml`.
 - **Fixed zip timestamps**: AGP writes `1981-01-01` entries, which is why the

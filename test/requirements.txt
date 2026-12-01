@@ -5,10 +5,26 @@
 # adb-connect actually uses for the lookup. Pin the version exactly: discovery
 # runs unattended on a phone, so an unreviewed upgrade is not wanted.
 #
+# test-timings is the tool behind the ETA, history and steps output in
+# test/android-e2e.sh (it also carries a `check` regression gate, not wired into
+# this suite yet). It is a published release, not a copy under test/, and is
+# pinned exactly for the same reason: the numbers it prints are what a run is
+# judged by.
+#
+# screenstream-client is the recorder: test/record.py drives Run to install the
+# pinned APK, record the MP4, open the UI recorder and pull the run folder. It
+# is the published client, pinned to the release whose APK test/record.py names
+# by SHA-256; a different client would write a run folder this suite's
+# frames.py and recording-check.py were not written against.
+#
 #   python3 -m venv test/.venv
 #   test/.venv/bin/pip install -r test/requirements.txt
 #
 # The first install needs the network. Reuse the venv afterwards, or cache the
 # wheels with `pip download -r test/requirements.txt -d test/.deps` and install
 # with `pip install --no-index --find-links test/.deps -r test/requirements.txt`.
+# All three packages are in that cache; test/.deps and test/.venv are
+# git-ignored.
 adb-harness[mdns]==0.2.3
+test-timings==0.2.0
+screenstream-client==0.5.1
