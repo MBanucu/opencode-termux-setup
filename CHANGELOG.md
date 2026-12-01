@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `termux-setup-framework` is pinned to 0.2.1, which fixes LF-only command
+  output rendering as a staircase in the shared result terminal (#101).
 - The setup app downloads `install.sh` and `uninstall.sh` from the pinned
   `android-v0.4.1` release tag and verifies their SHA-256 before running them;
   a mismatch fails instead of falling back to `main` (#95).

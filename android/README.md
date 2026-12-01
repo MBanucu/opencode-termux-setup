@@ -72,7 +72,7 @@ published under `opencode-setup-*.apk` keep their names.
 ## Constraints kept from the reference app
 
 - **Four pinned libraries, nothing else.** The app resolves
-  `io.github.mbanucu:termux-setup-framework:0.2.0` (AAR),
+  `io.github.mbanucu:termux-setup-framework:0.2.1` (AAR),
   `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
   `io.github.mbanucu:termux-result:0.1.0` (JAR) and
   `io.github.mbanucu:android-accessible-terminal:0.3.2` (AAR) from Maven
