@@ -26,6 +26,25 @@ frame.
 | `baselines/baseline-native-80x29.png` | The native terminal page at 80 columns by 29 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.337, `resize:{"cols":80,"rows":29,...}` |
 | `baselines/baseline-native-80x44.png` | The native terminal page at 80 columns by 44 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.506, `resize:{"cols":80,"rows":44,...}` |
 
+### opencode entry page
+
+The four `opencode` captures from the roadmap's
+[opencode entry page](../terminal-module-roadmap.md#opencode-entry-page). They
+are the same kind of crop, taken on 2026-12-01 with the debug APKs from
+`8262bc5` (CI run `46624548618`), `terminal_font=8`, the default 800 ms settle
+replaced by `--settle 8000` (the TUI draws its entry page after its first row),
+and `--command opencode`. Each original is 1440x3200; these copies keep the
+status bar, the page title and the terminal, drop the white page below it, and
+are resized to 720 px wide. No carrier name, SSID, account, key or repository
+path is in frame; the prompt suggestion is opencode's random example.
+
+| file | alt text | grid |
+|---|---|---|
+| `baselines/opencode-xterm-74x29.png` | The opencode entry page in the xterm fallback at 74 columns by 29 rows: tab row, block logo, prompt box and `2.4.3` version | xterm, fraction 0.337, `resize:{"cols":74,"rows":29,...}` |
+| `baselines/opencode-xterm-74x44.png` | The opencode entry page in the xterm fallback at 74 columns by 44 rows | xterm, fraction 0.495, `resize:{"cols":74,"rows":44,...}` |
+| `baselines/opencode-native-80x29.png` | The opencode entry page in the native terminal at 80 columns by 29 rows: tab row, block logo, prompt box, status row and `2.4.3` version | native, fraction 0.337, `resize:{"cols":80,"rows":29,...}` |
+| `baselines/opencode-native-80x44.png` | The opencode entry page in the native terminal at 80 columns by 44 rows | native, fraction 0.506, `resize:{"cols":80,"rows":44,...}` |
+
 ## How the hero was made
 
 The point of the repository is that the upstream agent runs on Bionic, and the
