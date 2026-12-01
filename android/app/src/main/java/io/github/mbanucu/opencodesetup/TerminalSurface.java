@@ -9,14 +9,24 @@ import android.view.View;
  * footer keys and the {@code LiveStream}/control-port transport. A surface owns
  * only the renderer: the xterm WebView or the native {@code TerminalView}. The
  * seam exists so the native view can be selected per launch without forking the
- * 1,405-line activity or giving the native path a second copy of the run and
- * resize machinery.
+ * activity or giving the native path a second copy of the run and resize
+ * machinery.
  *
  * <p>The default is the xterm surface. A page opts into the native surface with
- * the {@code terminal_native} intent extra; read-only pages only, because the
- * interactive opencode page stays on xterm until Phase 3.
+ * the {@code terminal_native} intent extra. Read-only pages use it as a log
+ * pane; the interactive opencode page gets the same view with its prompt and
+ * keys enabled, still behind the flag.
  */
 interface TerminalSurface {
+
+    /** What a typed key, or a submitted line, is handed to: the PTY. */
+    interface Input {
+        /** A line submitted from the view's own prompt, without its line ending. */
+        void line(String line);
+
+        /** Text a full-screen program typed for itself, already key-encoded. */
+        void raw(String text);
+    }
 
     /** The view the page adds to its FrameLayout. */
     View view();
@@ -38,6 +48,20 @@ interface TerminalSurface {
 
     /** Lets a reused page measure itself again for its new intent. */
     void thawFit();
+
+    /** Wires the renderer's own typing to the PTY. xterm uses its JS bridge. */
+    default void setInput(Input input) {
+    }
+
+    /**
+     * Pastes through the renderer's own paste path, so bracketed paste and the
+     * alternate screen behave the way the renderer implements them. Returns
+     * false when the surface does not own paste and the page should send the
+     * bytes itself.
+     */
+    default boolean paste(String text) {
+        return false;
+    }
 
     /** All the text this renderer can copy, in reading order. */
     String screenText();

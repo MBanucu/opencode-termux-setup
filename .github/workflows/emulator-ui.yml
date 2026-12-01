@@ -187,7 +187,7 @@ jobs:
             }
           done
           grep -qF 'OK (3 tests)' "$dir/setup-ui.log"
-          grep -qF 'OK (18 tests)' "$dir/terminal.log"
+          grep -qF 'OK (20 tests)' "$dir/terminal.log"
           grep -qF 'OK (1 test)' "$dir/denial.log"
           if [ -e "$dir/install.log" ]; then
             echo "::error::the install phase ran in the ui-only job"; exit 1

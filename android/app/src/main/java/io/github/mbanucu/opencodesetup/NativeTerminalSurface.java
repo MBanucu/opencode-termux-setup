@@ -3,21 +3,26 @@ package io.github.mbanucu.opencodesetup;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.inputmethod.InputMethodManager;
 
 import io.github.mbanucu.terminal.TerminalView;
 
 /**
- * The native read-only surface: the terminal module's {@link TerminalView}.
+ * The native surface: the terminal module's {@link TerminalView}.
  *
- * <p>It is deliberately only used for pages that do not take typing. The view's
- * read-only mode removes the prompt node and the IME, keeps the row nodes,
- * touch scrolling, long-press selection and copy, and turns bare line feeds into
- * the terminal's CR LF. The interactive opencode page keeps the xterm surface
- * until Phase 3.
+ * <p>A read-only page gets a log pane: no prompt node, no IME, keys and paste
+ * ignored, while row nodes, touch scrolling, long-press selection and copy stay.
+ * The interactive opencode page gets the same view with its prompt: typed text
+ * is submitted through {@link TerminalView#setListener}, alternate-screen keys
+ * go through {@link TerminalView#setRawInput}, and both are handed back to the
+ * page's {@code LiveStream}. The terminal's own {@link TerminalView#paste}
+ * keeps bracketed paste and the alternate screen working.
  *
  * <p>The screen is published on the same quarter-second cadence as the WebView
  * page, and only when its text changed, so {@code live-output.txt} and the tests
- * that read it keep the same shape without an event per PTY chunk.
+ * that read it keep the same shape without an event per PTY chunk. Accessibility
+ * is the view's row and prompt nodes, not an opaque description; copy-all still
+ * reads {@link #screenText()}.
  */
 final class NativeTerminalSurface implements TerminalSurface {
 
@@ -40,6 +45,9 @@ final class NativeTerminalSurface implements TerminalSurface {
 
         /** An answer to a program's terminal query, on its way to the PTY. */
         void onReply(String bytes);
+
+        /** Whether the soft keyboard is covering the page right now. */
+        boolean keyboardOpen();
     }
 
     private final TerminalView view;
@@ -63,13 +71,13 @@ final class NativeTerminalSurface implements TerminalSurface {
         }
     };
 
-    NativeTerminalSurface(Context context, Host host) {
+    NativeTerminalSurface(Context context, boolean interactive, Host host) {
         this.host = host;
         view = new TerminalView(context);
         view.setId(R.id.output);
-        // Read-only first: no prompt node, no IME, no keys or paste. Selection
-        // and touch scrolling keep working.
-        view.setReadOnly(true);
+        // A log pane keeps row selection and scrolling but no prompt, IME or
+        // keys. The interactive page keeps the prompt and both input paths.
+        view.setReadOnly(!interactive);
         view.setHistoryLimit(HISTORY_LIMIT);
         view.setAnnounceOutput(true);
         view.setSizeListener((cols, rows) -> host.onGrid(cols, rows));
@@ -82,6 +90,23 @@ final class NativeTerminalSurface implements TerminalSurface {
     @Override
     public TerminalView view() {
         return view;
+    }
+
+    @Override
+    public void setInput(Input input) {
+        // The view already encodes keys and knows whether the program owns the
+        // alternate screen; the page only sends the bytes to the PTY.
+        view.setListener(input::line);
+        view.setRawInput(input::raw);
+    }
+
+    @Override
+    public boolean paste(String text) {
+        if (view.isReadOnly() || text == null || text.isEmpty()) {
+            return false;
+        }
+        view.paste(text);
+        return true;
     }
 
     @Override
@@ -156,9 +181,38 @@ final class NativeTerminalSurface implements TerminalSurface {
 
     @Override
     public void setAccessibilityText(CharSequence text) {
-        // The view publishes one node per row. Replacing that tree with one
-        // opaque content description would undo the accessibility this surface
-        // exists for.
+        // The view publishes one node per row and an editable prompt. Replacing
+        // that tree with one opaque content description would undo the
+        // accessibility this surface exists for.
+    }
+
+    @Override
+    public void focusKeyboard() {
+        view.requestFocus();
+        InputMethodManager ime =
+                (InputMethodManager) view.getContext().getSystemService(
+                        Context.INPUT_METHOD_SERVICE);
+        if (ime != null) {
+            ime.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT);
+        }
+    }
+
+    @Override
+    public void blurKeyboard() {
+        // Unlike xterm there is no hidden textarea to blur: the view is the
+        // editor, so dropping its focus and hiding the window is enough.
+        view.clearFocus();
+        InputMethodManager ime =
+                (InputMethodManager) view.getContext().getSystemService(
+                        Context.INPUT_METHOD_SERVICE);
+        if (ime != null) {
+            ime.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+    }
+
+    @Override
+    public boolean keyboardOpen() {
+        return host.keyboardOpen();
     }
 
     @Override
