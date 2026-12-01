@@ -604,6 +604,12 @@ $timing || echo "(test-timings not installed: no timing history this run)"
 
 # The phases are the same code path for a full run, --ui-only and --only. What
 # differs is only which classes the plan above put in them.
+#
+# A failed phase does not stop the plan. The denial path is its own
+# instrumentation run, and leaving it unrun made a terminal failure look like a
+# missing denial.log as well. Remember the failure, finish the remaining phases
+# so the coverage is complete, and exit non-zero after the evidence is saved.
+phase_failed=false
 for i in "${!phase_label[@]}"; do
     label=${phase_label[$i]}
     classes=${phase_classes[$i]}
@@ -636,12 +642,12 @@ for i in "${!phase_label[@]}"; do
         if ! grep -qF "$expect" "$log"; then
             echo "$label FAILED: expected '$expect'" >&2
             tail -20 "$log" >&2 || true
-            exit 1
+            phase_failed=true
         fi
     elif ! grep -qE '^OK \([1-9][0-9]* tests?\)' "$log"; then
         echo "$label FAILED: no test ran" >&2
         tail -20 "$log" >&2 || true
-        exit 1
+        phase_failed=true
     fi
 done
 
@@ -660,6 +666,11 @@ if [ -n "$recording_saved" ]; then
         echo "the screenstream run is incomplete: $recording_saved" >&2
         exit 1
     fi
+fi
+
+if $phase_failed; then
+    echo "one or more phases failed; their logs are above" >&2
+    exit 1
 fi
 
 echo

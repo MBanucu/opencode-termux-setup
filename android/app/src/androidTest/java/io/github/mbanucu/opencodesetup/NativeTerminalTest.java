@@ -8,10 +8,12 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Base64;
+import android.widget.Button;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -302,9 +304,7 @@ public final class NativeTerminalTest {
         awaitScreen(text -> text.contains("CTRL"));
         focusNativeView();
 
-        UiObject2 ctrl = device.wait(Until.findObject(By.text("CTRL")), AWAIT);
-        assertNotNull("the interactive page offers its Ctrl key", ctrl);
-        ctrl.click();
+        clickFooterKey("CTRL", "the interactive page offers its Ctrl key");
         device.executeShellCommand("input text c");
 
         String shown = awaitScreen(text -> text.contains("CODE"));
@@ -382,6 +382,42 @@ public final class NativeTerminalTest {
         assertNotNull("the native terminal is on screen", terminal);
         terminal.click();
         device.waitForIdle(1_000);
+    }
+
+    /**
+     * Taps one of the footer's keys once the page has settled.
+     *
+     * <p>The terminal republishes its screen and re-fits the grid while the
+     * keyboard opens, so a {@link UiObject2} found before that settles can name
+     * an accessibility node the tree has already replaced. The key is also a
+     * real button while the terminal is a set of text rows, and a row can carry
+     * the same label: the class keeps this off the row. Every attempt asks the
+     * tree again; a stale object is never clicked a second time.
+     */
+    private void clickFooterKey(String label, String missing) throws Exception {
+        long deadline = System.currentTimeMillis() + AWAIT;
+        StaleObjectException replaced = null;
+        while (System.currentTimeMillis() < deadline) {
+            device.waitForIdle(1_000);
+            UiObject2 key = device.findObject(By.text(label).clazz(Button.class));
+            if (key == null) {
+                Thread.sleep(100);
+                continue;
+            }
+            try {
+                key.click();
+                return;
+            } catch (StaleObjectException stale) {
+                // The tree changed between the lookup and the tap. This object
+                // names the dead node, so the next pass re-queries instead.
+                replaced = stale;
+            }
+        }
+        AssertionError failed = new AssertionError(missing);
+        if (replaced != null) {
+            failed.initCause(replaced);
+        }
+        throw failed;
     }
 
     /** Waits for the published screen to satisfy {@code wanted}. */
