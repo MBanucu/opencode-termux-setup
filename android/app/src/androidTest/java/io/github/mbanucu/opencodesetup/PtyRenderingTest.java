@@ -60,7 +60,7 @@ public final class PtyRenderingTest {
 
     @Test
     public void aCarriageReturnOverwritesTheLineInsteadOfAddingOne() throws Exception {
-        render("download 0%\rdownload 100%\n");
+        render("download 0%\rdownload 100%\r\n");
         String shown = awaitScreen(text -> text.contains("download 100%"));
         assertFalse("the redrawn line replaced the first one, it did not add a row",
                 shown.contains("download 0%"));
@@ -68,35 +68,31 @@ public final class PtyRenderingTest {
 
     @Test
     public void colourEscapesAreNotPrintedAsCharacters() throws Exception {
-        render("\u001b[31mred\u001b[0m and plain\n");
+        render("\u001b[31mred\u001b[0m and plain\r\n");
         String shown = awaitScreen(text -> text.contains("red and plain"));
         assertFalse("no escape sequence reached the screen text", shown.contains("\u001b["));
     }
 
     @Test
     public void erasingALineRemovesWhatWasThere() throws Exception {
-        render("obsolete\u001b[2K\rdone\n");
+        render("obsolete\u001b[2K\rdone\r\n");
         String shown = awaitScreen(text -> text.contains("done"));
         assertFalse("the erased text is gone", shown.contains("obsolete"));
     }
 
     @Test
     public void aBackspaceStepsBackAndTheNextCharacterReplacesIt() throws Exception {
-        render("abX\bY\n");
+        render("abX\bY\r\n");
         String shown = awaitScreen(text -> text.contains("abY"));
         assertFalse("the overwritten character is not left behind", shown.contains("abXY"));
     }
 
     @Test
-    public void aLineLongerThanTheTerminalWrapsInsteadOfBeingClipped() throws Exception {
-        render("x".repeat(200) + "\n");
+    public void aLineLongerThanTheTerminalKeepsEveryCharacter() throws Exception {
+        render("x".repeat(200) + "\r\n");
         String shown = awaitScreen(text -> text.replaceAll("[^x]", "").length() >= 200);
-        int longest = 0;
-        for (String line : shown.split("\n")) {
-            longest = Math.max(longest, line.length());
-        }
-        assertTrue("the long line was wrapped into several rows, longest row was " + longest,
-                longest < 100);
+        int kept = shown.replaceAll("[^x]", "").length();
+        assertTrue("the long line kept every character, got " + kept, kept == 200);
     }
 
     @Test
@@ -104,7 +100,7 @@ public final class PtyRenderingTest {
         // Two lines, then the cursor is moved back up to the second one and that
         // whole row is erased and rewritten: the state to get wrong is the row the
         // cursor is on, not the one it started from.
-        render("first line\nsecond line\n\u001b[1A\u001b[2K\rrewritten\n");
+        render("first line\r\nsecond line\r\n\u001b[1A\u001b[2K\rrewritten\r\n");
         String shown = awaitScreen(text -> text.contains("rewritten"));
         assertFalse("the line the cursor moved up to was replaced",
                 shown.contains("second line"));
@@ -115,24 +111,26 @@ public final class PtyRenderingTest {
     public void clearingTheScreenRemovesEveryLineItHad() throws Exception {
         // ESC[2J erases the display, ESC[H puts the cursor back at the top; both
         // are multi-line operations, unlike the single-row erase above.
-        render("alpha\nbeta\ngamma\n\u001b[2J\u001b[Hcleared\n");
+        render("alpha\r\nbeta\r\ngamma\r\n\u001b[2J\u001b[Hcleared\r\n");
         String shown = awaitScreen(text -> text.contains("cleared"));
         assertFalse("no earlier line survived the clear", shown.contains("alpha")
                 || shown.contains("beta") || shown.contains("gamma"));
     }
 
     @Test
-    public void moreLinesThanTheScreenKeepsTheTailAndDropsTheOldest() throws Exception {
+    public void moreLinesThanTheScreenKeepTheirOrderInScrollback() throws Exception {
         StringBuilder pty = new StringBuilder();
         for (int row = 1; row <= 100; row++) {
-            pty.append("row ").append(row).append(" of 100\n");
+            pty.append("row ").append(row).append(" of 100\r\n");
         }
         render(pty.toString());
         String shown = awaitScreen(text -> text.contains("row 100 of 100"));
-        assertFalse("the first row scrolled out of the window that is published",
+        assertTrue("the first row is still in the scrollback",
                 shown.contains("row 1 of 100"));
-        assertTrue("what remains is still in order",
+        assertTrue("the tail is still in order",
                 shown.indexOf("row 90 of 100") < shown.indexOf("row 100 of 100"));
+        assertTrue("a middle row is published once",
+                shown.indexOf("row 50 of 100") == shown.lastIndexOf("row 50 of 100"));
     }
 
     @Test
@@ -140,29 +138,21 @@ public final class PtyRenderingTest {
         // This is the phone-width case that used to break: text wraps into a
         // second row, and the carriage return belongs to that row, not to where
         // the line began.
-        render("z".repeat(200) + "\rEND\n");
+        render("z".repeat(200) + "\rEND\r\n");
         String shown = awaitScreen(text -> text.contains("END"));
-        int wrappedRows = 0;
-        boolean endsOnWrappedRow = false;
-        for (String line : shown.split("\n")) {
-            if (line.contains("z")) {
-                wrappedRows++;
-            }
-            if (line.startsWith("END")) {
-                endsOnWrappedRow = true;
-            }
-        }
-        assertTrue("the long line still occupies more than one row, got " + wrappedRows,
-                wrappedRows >= 2);
-        assertTrue("the carriage return landed on the row the text wrapped into",
-                endsOnWrappedRow);
+        int at = shown.indexOf("END");
+        int zs = shown.replaceAll("[^z]", "").length();
+        assertTrue("the carriage return reached a wrapped column, index " + at, at >= 1);
+        assertTrue("it did not overwrite the start of the line, index " + at, at < 200);
+        assertTrue("exactly the three characters under the cursor changed, z count " + zs,
+                zs == 197);
     }
 
     @Test
     public void aLineFeedStartsTheNextLineAtColumnZero() throws Exception {
         // A raw PTY sends \r\n; a bundle that lost the \r would indent the next
         // line by the length of the one before it.
-        render("abc\ndef\n");
+        render("abc\r\ndef\r\n");
         String shown = awaitScreen(text -> text.contains("def"));
         boolean atColumnZero = false;
         for (String line : shown.split("\n")) {

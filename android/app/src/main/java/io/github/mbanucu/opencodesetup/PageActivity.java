@@ -260,7 +260,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         outputBox();
         StringBuilder text = new StringBuilder();
         for (int line = 1; line <= lines; line++) {
-            text.append("line ").append(line).append(" of ").append(lines).append('\n');
+            text.append("line ").append(line).append(" of ").append(lines).append("\r\n");
         }
         write(text.toString());
         // Shown, but not revealed: reveal() scrolls the page to the terminal, and
