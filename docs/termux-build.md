@@ -200,12 +200,12 @@ The app APK has exactly four runtime dependencies, all pinned exactly:
 
 | coordinate | packaging | why |
 | --- | --- | --- |
-| `io.github.mbanucu:termux-setup-framework:0.2.0` | AAR | preflight, flow, shared screens and the Termux transport |
+| `io.github.mbanucu:termux-setup-framework:0.2.1` | AAR | preflight, flow, shared screens and the Termux transport |
 | `io.github.mbanucu:termux-run-command:0.1.0` | AAR | `TermuxCommand` builds the `RUN_COMMAND` intent |
 | `io.github.mbanucu:termux-result:0.1.0` | JAR | `TermuxResult`/`TermuxResultDispatcher` parse the answer |
 | `io.github.mbanucu:android-accessible-terminal:0.3.2` | AAR | the native `TerminalView`, the default surface |
 
-They are published from `MBanucu/termux-setup-framework` tag `0.2.0`,
+They are published from `MBanucu/termux-setup-framework` tag `0.2.1`,
 `MBanucu/termux-adb-bridge` tag `v0.1.0` and
 `MBanucu/android-accessible-terminal` tag `0.3.2`, and resolved from Maven
 Central, a host fdroiddata's source scanner knows. The framework declares the

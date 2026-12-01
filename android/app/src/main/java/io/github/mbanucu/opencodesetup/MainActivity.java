@@ -52,7 +52,7 @@ public final class MainActivity extends SetupActivity {
     /**
      * Adds the app's own home actions after the shared "Check setup" button.
      *
-     * <p>Framework 0.2.0 has no host-action hook and no app-specific button
+     * <p>Framework 0.2.1 has no host-action hook and no app-specific button
      * slot, so the only supported place to add them is the rendered view. The
      * override runs for every shared screen; the install and check buttons
      * together identify home, and the id guards a repeat render from adding the
