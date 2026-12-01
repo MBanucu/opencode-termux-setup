@@ -1,0 +1,8 @@
+The terminal page is now native everywhere: every drawn row is an accessibility
+node, with an editable prompt, selection and copy, and touch scrollback.
+
+- Removed the xterm.js WebView, its JavaScript bridge and the terminal_native
+  fallback.
+- Removed the Gradle-free sample apps; the samples moved with the view to
+  android-accessible-terminal.
+- A command's result still returns to the page that started it.

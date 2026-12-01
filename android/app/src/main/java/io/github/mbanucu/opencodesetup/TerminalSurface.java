@@ -7,15 +7,11 @@ import android.view.View;
  *
  * <p>{@link PageActivity} keeps the page furniture, the progress strip, the
  * footer keys and the {@code LiveStream}/control-port transport. A surface owns
- * only the renderer: the xterm WebView or the native {@code TerminalView}. The
- * seam exists so the native view can be selected per launch without forking the
- * activity or giving the native path a second copy of the run and resize
- * machinery.
+ * only the {@code TerminalView} and its renderer state. The seam keeps the page
+ * from owning the run and resize machinery directly.
  *
- * <p>The default is the native surface. A page selects the xterm fallback with
- * the {@code terminal_native=false} intent extra. Read-only pages use the
- * native view as a log pane; the interactive opencode page gets the same view
- * with its prompt and keys enabled.
+ * <p>Read-only pages use the view as a log pane; the interactive opencode page
+ * gets the same view with its prompt and keys enabled.
  */
 interface TerminalSurface {
 
@@ -49,7 +45,7 @@ interface TerminalSurface {
     /** Lets a reused page measure itself again for its new intent. */
     void thawFit();
 
-    /** Wires the renderer's own typing to the PTY. xterm uses its JS bridge. */
+    /** Wires the renderer's own typing to the PTY. */
     default void setInput(Input input) {
     }
 

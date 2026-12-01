@@ -19,9 +19,7 @@ on:
       - 'fdroiddata/**'
       - 'docs/reproducible-builds.md'
       - 'docs/termux-build.md'
-      - 'samples/**'
       - 'test/**'
-      - 'third_party/**'
       - 'tools/**'
       - 'LICENSE'
       - '.github/workflows/android.yml'
@@ -83,12 +81,6 @@ jobs:
       - name: Baseline capture script
         run: bash test/baseline-capture-test.sh
 
-      # The terminal page has to publish the tail again after the renderer has
-      # painted, even when the buffer text and the grid did not change. The
-      # script loads terminal.html into a stub DOM and needs no SDK or device.
-      - name: Terminal publish contract
-        run: node test/terminal-publish-test.js
-
       # Timings are the published `test-timings`, pinned in test/requirements.txt;
       # this fails if a copy under test/ or a moved pin comes back.
       - name: timings pin
@@ -98,57 +90,6 @@ jobs:
       # This fails if one is re-typed under android/app/src/main.
       - name: Termux intent shape
         run: bash test/termux-intent-test.sh
-
-  # The sample app is not a Gradle module and has no Gradle task, so the build
-  # job cannot cover it. It is the only caller of the vendored Gradle-free tool
-  # (third_party/termux-apkbuild), which makes this the job that proves the pin
-  # and the wrapper together.
-  samples:
-    name: samples build
-    needs: metadata
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Android SDK
-        run: |
-          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          manager=$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")
-          yes | "$manager" --licenses >/dev/null 2>&1 || true
-          # 36.0.0 is the only build-tools installed here, and termux-apkbuild
-          # takes the newest one it finds, so the Gradle-free sample builds with
-          # the same aapt2/d8 as the Gradle app.
-          "$manager" "platforms;android-35" "build-tools;36.0.0" >/dev/null
-          echo "sdk=$sdk" >>"$GITHUB_ENV"
-
-      # The vendored copy is a release, not a local edit: check the two files
-      # against SHA256SUMS before any build trusts them.
-      - name: Check the vendored pin
-        working-directory: third_party/termux-apkbuild
-        run: sha256sum -c SHA256SUMS
-
-      - name: Vendored-tool test
-        run: python3 -m unittest discover -s test -v
-
-      # ADB_CONNECT=0 keeps the build offline; a runner has no device to watch.
-      - name: Build the sample
-        run: ADB_CONNECT=0 bash samples/build.sh xterm-a11y
-
-      - name: Report the apk
-        run: |
-          ls -l samples/out/xterm-a11y.apk
-          sha256sum samples/out/xterm-a11y.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sample-xterm-a11y-apk
-          path: samples/out/xterm-a11y.apk
-          if-no-files-found: error
 
   build:
     name: build debug apk

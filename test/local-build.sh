@@ -5,11 +5,9 @@
 # change without pushing to GitHub, where .github/workflows/android.yml is the
 # compiler of record.
 #
-#   bash test/local-build.sh                 # build, then the app and sample suites
+#   bash test/local-build.sh                 # build, then the end-to-end suite
 #   bash test/local-build.sh --offline       # same, without Gradle hitting the network
 #   bash test/local-build.sh --skip-tests    # build only, print the APK paths
-#   bash test/local-build.sh --skip-samples  # the app and its suite, not the samples
-#   bash test/local-build.sh --samples       # only the sample app
 #   bash test/local-build.sh --ui-only       # ui + pty groups, no installer
 #   bash test/local-build.sh --only <class>[#method]   # one test instead of the suite
 #
@@ -34,41 +32,26 @@ android=$root/android
 offline=false
 build=true
 run_tests=true
-run_samples=true
-samples_only=false
 only=""
 ui_only=false
 
 while [ $# -gt 0 ]; do
     case $1 in
         --offline)      offline=true; shift ;;
-        --skip-tests)   run_tests=false; run_samples=false; shift ;;
-        --skip-samples) run_samples=false; shift ;;
-        --samples)
-            samples_only=true
-            build=false
-            run_tests=false
-            shift ;;
+        --skip-tests)   run_tests=false; shift ;;
         --ui-only)      ui_only=true; shift ;;
         --only)
             [ -n "${2:-}" ] || { echo "--only needs a class or class#method" >&2; exit 2; }
             only=$2
             shift 2 ;;
         --help|-h)
-            echo "usage: bash test/local-build.sh [--offline] [--skip-tests] [--skip-samples]"
-            echo "       bash test/local-build.sh --samples"
+            echo "usage: bash test/local-build.sh [--offline] [--skip-tests]"
             echo "       bash test/local-build.sh --ui-only"
             echo "       bash test/local-build.sh --only <class>[#method]"
             exit 0 ;;
         *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
 done
-
-# `--only` names one instrumented test; building the sample app is not part of
-# that request, so it stays a build-only run.
-if [ -n "$only" ] && ! $samples_only; then
-    run_samples=false
-fi
 
 # --- SDK -----------------------------------------------------------------------
 sdk=""
@@ -150,20 +133,6 @@ elif $build; then
     echo
     echo "tests skipped; run them with:"
     echo "  bash test/android-e2e.sh \"$apk\" \"$test_apk\""
-fi
-
-# --- sample app ----------------------------------------------------------------
-# The xterm-a11y sample is not a Gradle module and has its own build; running it
-# from here is what keeps one command - and one SDK lookup - for the repository.
-# The terminal view and its demo apps are in their own repository now:
-# https://github.com/MBanucu/android-accessible-terminal
-if $run_samples; then
-    cd "$root"
-    echo
-    echo "== sample app =="
-    samples_start=$SECONDS
-    bash "$root/samples/build.sh" all
-    echo "   sample in $((SECONDS - samples_start))s"
 fi
 
 echo

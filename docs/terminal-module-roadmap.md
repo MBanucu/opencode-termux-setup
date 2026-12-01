@@ -1,6 +1,6 @@
 # Roadmap: replace xterm.js with the terminal module
 
-Status: draft, 2026-12-01. Last reviewed after the feed-to-frame measurement.
+Status: complete, 2026-12-01. Phase 4 removed xterm.js in `0.4.0`.
 
 ## Where this stands
 
@@ -18,16 +18,14 @@ What remains is concentrated in three places: the selection/copy UI (1.2),
 mouse encoding and paste wrapping (1.5), and combining marks and emoji (1.6).
 The feed-to-frame measurement (1.8) now has a repeatable harness, a
 hosted-emulator baseline and the XPLORE 2 numbers. The app now uses the native
-surface by default for both the read-only command pages and the interactive
-opencode page; `terminal_native=false` keeps the xterm fallback selectable until
-Phase 4.
+surface for both the read-only command pages and the interactive opencode
+page. The xterm fallback was removed in `0.4.0`.
 
 The app's terminal page now defaults to the extracted
 [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
 module, which draws the same bytes in a native `View`, with row nodes and an
-editable prompt that a screen reader can use. The WebView and xterm.js remain as
-the fallback until Phase 4. This is the plan that moved the app onto it without
-losing the terminal features the page had.
+editable prompt that a screen reader can use. This is the plan that moved the
+app onto it without losing the terminal features the page had.
 
 ## Why
 
@@ -54,8 +52,9 @@ losing the terminal features the page had.
   `TermuxCommands` transport stays.
 - Do not adopt Termux's emulator just for accessibility. Its `View` is the same
   one-opaque-node problem this module exists to solve.
-- Keep the WebView as a fallback until each migration gate passes. Add a flag
-  rather than switching the page in one commit.
+- Keep each old surface behind a flag until its migration gate passes, rather
+  than switching the page in one commit. The xterm fallback was retired in
+  `0.4.0` once the native path had passed the device e2e.
 - Migrate the read-only command/output pages first and the interactive opencode
   TUI last.
 - The research note's recommendation still applies: xterm's
@@ -88,14 +87,12 @@ losing the terminal features the page had.
   rows; no long-press UI, handles or clipboard yet.
 - [x] The research note documents the measured WebView/xterm and native-view
   accessibility difference.
-- [x] The read-only command pages use the module's `TerminalView` by default;
-  `terminal_native=false` selects xterm as the fallback.
-- [x] The interactive opencode page uses the same view by default: typing,
-  alternate-screen keys and paste use the module's own input paths and the
-  page's existing `LiveStream`.
-- [x] The app uses the module for the interactive page by default.
-  `PageActivity` loads `assets/terminal.html` in a `WebView` only when a launch
-  passes `terminal_native=false`; xterm.js is the fallback, not the default.
+- [x] The read-only command pages use the module's `TerminalView`.
+- [x] The interactive opencode page uses the same view: typing, alternate-screen
+  keys and paste use the module's own input paths and the page's existing
+  `LiveStream`.
+- [x] The app uses the module for every terminal page. `0.4.0` removed the
+  `terminal_native` flag, `assets/terminal.html` and the WebView path.
 
 ## Structure
 
@@ -132,7 +129,7 @@ state: chars, foreground, background, attributes and wrap flags per row.
   run, resize or accessibility machinery.
 - [x] Add a `terminal_native` flag to `TerminalActivity` / `PageActivity`, so
   the old page and the native page could run side by side. It was default off
-  until the Phase 3 rollout; it is now the opt-out to xterm.
+  until the Phase 3 rollout and removed with xterm in `0.4.0`.
 - [x] Record baseline evidence from the xterm page: 80x29 / 80x44 screenshots,
   typing, resize, scrolling, selection/copy, accessibility dump. Captured on
   2026-12-01 with `BaselineCaptureTest` and `test/baseline-capture.sh` on the
@@ -156,16 +153,16 @@ state: chars, foreground, background, attributes and wrap flags per row.
   for the 3000-row scroll at 60 Hz; a miss on the hosted emulator is recorded
   there, not treated as a failure by this repo.
 - [x] Decide how long the xterm fallback remains after the native page ships:
-  it stays selectable through Phase 3 and is removed in Phase 4 only after the
-  native surface has been the default on the target phone for two consecutive
-  releases and at least 30 days.
+  it was selectable through Phase 3 and removed in Phase 4. The planned
+  two-release/30-day soak was dropped by the maintainer on 2026-12-01; the
+  native default had already passed the device e2e and the frame-time budget.
 - [x] Document the chosen scrollback, selection and fallback decisions in this
   file or the module README.
 
 Gate: the flag exists, the baseline is recorded, and the parity checklist is
 agreed.
 
-### Decision: native surface behind `terminal_native` (December 2026)
+### Decision: native terminal surface (December 2026)
 
 The seam is `TerminalSurface` in
 [`PageActivity`](../android/app/src/main/java/io/github/mbanucu/opencodesetup/PageActivity.java).
@@ -173,36 +170,32 @@ The seam is `TerminalSurface` in
 rows, `LiveStream`, the control port and `live-output.txt`. A surface owns only
 the renderer:
 
-- `XtermSurface` is the unchanged `WebView` and is the fallback, selected with
-  `terminal_native=false`.
+- `NativeTerminalSurface` is the only renderer since `0.4.0`; the `XtermSurface`
+  wrapper and its `WebView` were removed.
 - `NativeTerminalSurface` wraps
   `io.github.mbanucu:android-accessible-terminal:0.3.2`, pinned exactly in the
   version catalog. It has no transitive dependencies, `minSdkVersion 24`, and
   the same GPL-3.0-or-later licence as this app.
-- The native surface is the default for both kinds of page. A page with
+- The native surface is the renderer for both kinds of page. A page with
   `terminal_input=false` gets a read-only log pane; a page with
   `terminal_input=true`, including the interactive opencode page, gets the
-  view's prompt and keys. `terminal_native=false` selects the xterm fallback.
+  view's prompt and keys.
 - On a read-only page the native view is `setReadOnly(true)` with a 5000-row
   history limit. On the interactive page it is `setReadOnly(false)`, so AAT
   publishes the editable prompt and its IME path, while the same 5000-row
   history stays in use. Both are fed the PTY bytes unchanged and publish
-  `screenText()` on the same 250 ms cadence as the xterm page, and only when the
-  text changed, so `live-output.txt` keeps its shape and the screen text
-  includes scrollback.
+  `screenText()` on a 250 ms cadence, and only when the text changed, so
+  `live-output.txt` keeps its shape and the screen text includes scrollback.
 - Copy-all uses `screenText()`; the read-only native footer gets a copy key in
   the last cell. AAT's long-press selection, handles and copy remain available
   on the view itself.
-- The flag is accepted by `TerminalActivity` and by the page that offers the
-  command (`InstallActivity`, `CheckActivity`, `UninstallActivity`);
-  `TerminalActivity.start` forwards it, so launching a parent with
-  `--ez terminal_native false` selects the fallback for the same flow. The
-  interactive opencode launch follows the same default.
+- The `terminal_native` extra and its forwarding through `TerminalActivity`
+  were removed in `0.4.0`; every launch builds the native view.
 - `terminal_fraction` keeps working: the frame is the same view, and the native
   view's `setSizeListener` reports the grid to the existing control-port
   `resizePty` path.
 - `terminal_font` is mapped to AAT through a configuration whose `fontScale` is
-  `fontPx / 9`, the size xterm's `?font=` sets. AAT then applies its own
+  `fontPx / 9`, the size the old xterm `?font=` set. AAT then applies its own
   80-column fit, which is deliberate: at the 80-column floor the grid is the
   same at any requested size, and on a wide screen a smaller size buys rows.
   AAT reserves the last row for the typed line even in read-only mode, so at a
@@ -210,10 +203,10 @@ the renderer:
   capture adjusts the fraction to 29 and 44 rows rather than assuming the same
   fraction produces them.
 - Terminal queries are answered: `setReplySink` sends the reply bytes back
-  through `LiveStream`, the same path xterm's emulator replies on.
+  through `LiveStream`.
 - `screenText()` and row accessibility nodes replace the single
   `contentDescription`; the page stops publishing an accessibility update while
-  a command streams, as the xterm path already did.
+  a command streams.
 
 ### Decision: native interactive page (December 2026)
 
@@ -221,9 +214,8 @@ The native surface plus `terminal_input=true` is the interactive path.
 The surface contract gained the input operations, so `PageActivity` never casts
 the view to `TerminalView`:
 
-- `TerminalSurface.setInput` is a no-op for xterm, whose JS bridge already calls
-  `Screen.onInput`. `NativeTerminalSurface` points AAT's `setListener` at a
-  submitted line and `setRawInput` at alternate-screen keystrokes; both become
+- `NativeTerminalSurface` points AAT's `setListener` at a submitted line and
+  `setRawInput` at alternate-screen keystrokes; both become
   bytes on the existing `LiveStream` connection. A submitted line is sent with
   the carriage return Termux's own Enter sends. The page's `type(byte[])` footer
   keys keep taking their existing direct path, and an armed Ctrl/Alt is applied
@@ -233,35 +225,33 @@ the view to `TerminalView`:
 - `TerminalSurface.paste` asks the renderer to paste. On the native path this is
   AAT's `paste(String)`: bracketed paste is wrapped when the program asked for
   it, and the alternate screen receives the block while the primary screen joins
-  the prompt. xterm keeps the page's normalised raw bytes, as before.
+  the prompt.
 - Focus is the view's own: a tap focuses it and asks the IME up. The footer's
   keyboard key delegates to the native surface, and both surfaces read
   `keyboardOpen()` from the window's IME inset (`WindowInsets.Type.ime`), with
-  the old height check only as the API 24-29 fallback. The xterm `focusTerm` /
-  `blurTerm` textarea calls stay inside `XtermSurface`; the native path never
-  runs them.
+  the old height check only as the API 24-29 fallback.
 - AAT's `setSizeListener` still calls `nativeGrid`, which reports through
   `resizePty` on the control port. The native view has no frozen grid, so
   `fitNow` only requests layout and there is no `lockFit`/`thawFit` trim to
   interfere with a keyboard or rotation resize.
 - Accessibility is the view's own row nodes and, on the interactive page, its
-  editable prompt. Announcements stay on, `setAccessibilityText` is still a
-  no-op for native, and copy-all still reads `screenText()`. `live-output.txt`
-  keeps the quarter-second, changed-text-only cadence.
+  editable prompt. Announcements stay on, `setAccessibilityText` is a no-op,
+  and copy-all still reads `screenText()`. `live-output.txt` keeps the
+  quarter-second, changed-text-only cadence.
 
 The emulator test types at the native view and asserts both input paths: one
 case submits a line on the primary screen, checks the PTY's answer in
 `live-output.txt` and resizes the running PTY; another enters the alternate
-screen and reads three raw key codes. What is not yet proved by CI is listed
-under Phase 3.
+screen and reads three raw key codes. The Phase 3 device pass covered what the
+emulator cannot.
 
-`Waiting scripts`, `outputLoaded` and the xterm JavaScript bridge stay for the
-default path. Removing them is Phase 4, not this phase.
+Phase 4 removed `waitingScripts`, `outputLoaded`, `script()` and the xterm
+JavaScript bridge with the rest of the fallback.
 
 ### Baseline capture (phone, recorded 2026-12-01)
 
-The main agent records this on the target phone. The four starts below were
-recorded on 2026-12-01 with the debug APKs from `17a3982` (CI run
+The main agent records this on the target phone. The xterm and native starts
+below were recorded on 2026-12-01 with the debug APKs from `17a3982` (CI run
 `46552661702`, `opencodesetup` 0.2.0 (2)), `terminal_font=8` and
 `seq 1 200`.
 
@@ -301,17 +291,15 @@ default matrix's fractions are starting points; the ones below were measured
 against the summary's `resize` JSON.
 
 ```bash
-# Four baselines: xterm then native, 29 then 44 rows. Adjust --fraction for a
-# combination until its summary reports the rows its label names. The files land
-# in test/out/baseline.
+# Two native baselines: 29 then 44 rows. Adjust --fraction for a combination
+# until its summary reports the rows its label names. The files land in
+# test/out/baseline.
 bash test/baseline-capture.sh
 
 # Or one combination at a time, with the calibrated fractions from the record
 # below:
-bash test/baseline-capture.sh --fraction 0.337 --label xterm-80x29
-bash test/baseline-capture.sh --fraction 0.495 --label xterm-80x44
-bash test/baseline-capture.sh --fraction 0.337 --native true --label native-80x29
-bash test/baseline-capture.sh --fraction 0.506 --native true --label native-80x44
+bash test/baseline-capture.sh --fraction 0.337 --label native-80x29
+bash test/baseline-capture.sh --fraction 0.506 --label native-80x44
 
 # On a phone with two adb transports, name the serial phone-state prints:
 bash test/baseline-capture.sh --serial <serial>
@@ -320,26 +308,22 @@ bash test/baseline-capture.sh --serial <serial>
 The raw instrumentation call behind the script is:
 
 ```bash
-adb shell "am instrument -w -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest -e fraction 0.337 -e native false -e label xterm-80x29 -e command 'seq 1 200' io.github.mbanucu.opencodesetup.test/io.github.mbanucu.opencodesetup.RecordingTestRunner"
+adb shell "am instrument -w -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest -e fraction 0.337 -e label native-80x29 -e command 'seq 1 200' io.github.mbanucu.opencodesetup.test/io.github.mbanucu.opencodesetup.RecordingTestRunner"
 ```
 
 #### Recorded starts
 
 | label | surface | fraction | actual grid (`resize`) | image |
 |---|---|---|---|---|
-| `xterm-80x29` | xterm | 0.337 | 74x29, 360x270 | [xterm, 29 rows](images/baselines/baseline-xterm-80x29.png) |
-| `xterm-80x44` | xterm | 0.495 | 74x44, 360x396 | [xterm, 44 rows](images/baselines/baseline-xterm-80x44.png) |
 | `native-80x29` | native | 0.337 | 80x29 | [native, 29 rows](images/baselines/baseline-native-80x29.png) |
 | `native-80x44` | native | 0.506 | 80x44 | [native, 44 rows](images/baselines/baseline-native-80x44.png) |
 
 The rows are the calibrated part; the heights match at the two fractions named
-in each label. The column counts do not: xterm fits 74 columns at font 8, while
-the native view applies AAT's 80-column fit, and it needs `0.506` rather than
-`0.495` because it reserves the last row. Decided in Phase 3: the TUI adopts the
-native 80-column grid, and xterm keeps its 74 columns as the fallback; do not
-treat the `80x29`/`80x44` stems as an xterm column claim. The screenshots, screen
-text and accessibility dumps are the baseline; the interactive typing, scroll
-and selection pass is recorded under
+in each label. The native view applies AAT's 80-column fit and needs `0.506`
+rather than `0.495` because it reserves the last row. The earlier xterm starts
+measured 74 columns at font 8; those images were removed with the fallback in
+`0.4.0`. The screenshots, screen text and accessibility dumps are the baseline;
+the interactive typing, scroll and selection pass is recorded under
 [Phase 3 device verification](#phase-3-device-verification-2026-12-01).
 
 #### opencode entry page
@@ -347,32 +331,28 @@ and selection pass is recorded under
 The TUI draws its entry page after it has already written its first row, so the
 baseline above (which waits a fixed 800 ms) would catch "Running in Termux…".
 `BaselineCaptureTest` takes `-e settle <ms>` (the host script `--settle`), and
-these four captures use `--settle 8000` with `--command opencode`:
+these two captures use `--settle 8000` with `--command opencode`:
 
 | label | surface | fraction | actual grid (`resize`) | image |
 |---|---|---|---|---|
-| `xterm-opencode-74x29` | xterm | 0.337 | 74x29, 360x270 | [xterm, opencode, 29 rows](images/baselines/opencode-xterm-74x29.png) |
-| `xterm-opencode-74x44` | xterm | 0.495 | 74x44, 360x396 | [xterm, opencode, 44 rows](images/baselines/opencode-xterm-74x44.png) |
 | `native-opencode-80x29` | native | 0.337 | 80x29 | [native, opencode, 29 rows](images/baselines/opencode-native-80x29.png) |
 | `native-opencode-80x44` | native | 0.506 | 80x44 | [native, opencode, 44 rows](images/baselines/opencode-native-80x44.png) |
 
-All four show the same chrome: the tab row, the block logo, the prompt box with
+Both show the same chrome: the tab row, the block logo, the prompt box with
 `Build auto · Big Pickle Default / OpenCode`, the `~:main` / `tab agents
-ctrl+p commands` status row and version `2.4.3` at the right. The differences
-are the grid width (80 vs 74 columns, so the logo is centred on a different
-cell) and opencode's random prompt suggestion, which is not stable between
-starts. The native dump publishes each drawn row as a `TextView`; xterm's dump
-is one empty `WebView`.
+ctrl+p commands` status row and version `2.4.3` at the right. The difference is
+opencode's random prompt suggestion, which is not stable between starts. The
+dump publishes each drawn row as a `TextView`.
 
 `run-as` is still how a shell reads the app's private files, but it is not how
-this page is started. `terminal_fraction` and `terminal_native` are read when
-the page is created; the capture starts a fresh task with `CLEAR_TASK`, so a
-reused page cannot keep the previous height or renderer.
+this page is started. `terminal_fraction` is read when the page is created; the
+capture starts a fresh task with `CLEAR_TASK`, so a reused page cannot keep the
+previous height.
 
-`terminal_native` is also accepted on `CheckActivity`, `InstallActivity` and
-`UninstallActivity` and forwarded to their terminal page, which is the path a
-phone test uses for the real install/check flow. Those pages are not exported
-either, so the same instrumentation path starts them.
+`CheckActivity`, `InstallActivity` and `UninstallActivity` start the same
+terminal page, which is the path a phone test uses for the real install/check
+flow. Those pages are not exported either, so the same instrumentation path
+starts them.
 
 ## Phase 1 — terminal behavior
 
@@ -574,9 +554,9 @@ footer rows, the progress strip and `live-output.txt`.
 ### 2.1 Read-only pages first
 
 - [x] Migrate the command/output pages that do not take typing (install, check,
-  logs). A page with `terminal_input=false` now gets `NativeTerminalSurface` by
-  default; `terminal_native=false` selects xterm. The interactive page is
-  covered by Phase 3.
+  logs). A page with `terminal_input=false` got `NativeTerminalSurface`; the
+  xterm fallback was still selectable then and was removed in `0.4.0`. The
+  interactive page is covered by Phase 3.
 - [x] Compare screenshots, the output file, resize and accessibility against the
   xterm baseline: the 2026-12-01 opencode captures show the same chrome and
   text at 29 and 44 rows, the same tail in the output file, the same resize
@@ -597,8 +577,8 @@ available as the fallback.
   the grid resize are wired through `PageActivity`'s existing `LiveStream` and
   control-port paths.
 - [x] Verify the entry page, typing, shell mode, selection/copy, scrollback,
-  resize and keyboard toggling at 80x29 and 80x44. The four entry-page captures
-  are in [opencode entry page](#opencode-entry-page); on the device a drag moved
+  resize and keyboard toggling at 80x29 and 80x44. The two native entry-page
+  captures are in [opencode entry page](#opencode-entry-page); on the device a drag moved
   the view from rows 260–300 to 220–263 and back, a long press selected a word
   and drew its handles, the IME resized the PTY 80x69→80x36 and back, and
   `OpencodeTuiTest` typed `!pwd` and read the shell's answer. Selection copy is
@@ -620,12 +600,11 @@ available as the fallback.
 State after the default rollout (December 2026): the native surface is what an
 unflagged launch builds. `NativeTerminalTest` types a submitted line and three
 alternate-screen keys through the native view, checks the PTY's answer in
-`live-output.txt` and resizes the running PTY; a second case proves
-`terminal_native=false` still selects xterm. The device pass above adds the real
-TUI, touch scrollback, selection and the IME resize; the full e2e run and the
-module's own suites are green. `0.3.0` (2026-12-01) is the first of the two
-native-default releases; the second and the 30 days from `46f925f` (not before
-2026-12-31) remain before Phase 4 removes xterm.
+`live-output.txt` and resizes the running PTY; while the fallback existed, a
+case proved `terminal_native=false` still selected xterm. The device pass above
+adds the real TUI, touch scrollback, selection and the IME resize; the full e2e
+run and the module's own suites are green. `0.3.0` (2026-12-01) was the first
+native-default release; `0.4.0` removed the fallback.
 
 Gate: the interactive page passes without the WebView, and the fallback can be
 retired.
@@ -661,18 +640,20 @@ record.
 
 ## Phase 4 — remove xterm
 
-`0.3.0` (2026-12-01) is the first native-default release. The gate needs one
-more consecutive release and 30 days from `46f925f`, so not before 2026-12-31.
+Done in `0.4.0` (2026-12-01). The maintainer dropped the planned two-release
+and 30-day soak: the native surface had been the default since `46f925f`, the
+device e2e and the frame-time budget passed, and keeping a deprecated renderer
+only kept its tests and dependencies alive.
 
-- [ ] Delete `assets/terminal.html` and `assets/xterm/` once the native page is
-  the default and the fallback is no longer needed.
-- [ ] Remove the WebView imports, the JS bridge, `writeB64`/`script`, and the
+- [x] Deleted `assets/terminal.html` and `assets/xterm/`.
+- [x] Removed the WebView imports, the JS bridge, `writeB64`/`script`, and the
   xterm-specific layout code from `PageActivity`.
-- [ ] Update README credits and licensing references (xterm.js is MIT) and the
-  `samples/README.md` comparison.
-- [ ] `git grep -n xterm` should leave only history/docs, not runtime code.
-- [ ] Empty `assets/` of the font only if the app no longer needs the WebView
-  copy; the module still loads `terminal-mono.ttf`.
+- [x] Removed the xterm-a11y sample, the Gradle-free sample build and its
+  vendored tool; the standalone samples live in
+  [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal).
+- [x] Updated README credits and licensing references.
+- [x] `git grep -n xterm` leaves only history/docs and the `TERM` value.
+- [x] `assets/` keeps `terminal-mono.ttf` because the module loads it.
 
 ## Definition of done
 
@@ -684,10 +665,8 @@ more consecutive release and 30 days from `46f925f`, so not before 2026-12-31.
 - [x] The native page passes the app's e2e suite, the terminal module's tests,
   and the accessibility probe.
 - [x] 80x29 and 80x44 opencode pages match the recorded screen at cell level.
-- [ ] The xterm WebView is off the terminal path; `terminal.html` and
-  `assets/xterm/` are removed. Off the path since #50; `0.3.0` is the first of
-  the two native-default releases, and removal waits for the second plus 30 days
-  from `46f925f` (not before 2026-12-31).
+- [x] The xterm WebView is off the terminal path; `terminal.html` and
+  `assets/xterm/` were removed in `0.4.0`. Off the default path since #50.
 - [x] The frame-time budget is met on the phone, and the numbers are recorded:
   AAT #15's XPLORE 2 p95 figures are 16.26 ms (80x29), 16.28 ms (80x44) and
   16.68 ms (3000-row scroll at 60 Hz).

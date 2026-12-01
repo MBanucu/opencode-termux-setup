@@ -29,7 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Captures one xterm or native terminal baseline, driven from the host.
+ * Captures one native terminal baseline, driven from the host.
  *
  * <p>The terminal page is not exported. On Android 15 {@code run-as am start}
  * is refused by {@code ActivityTaskManagerService.assertPackageMatchesCallingUid}
@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
  * <pre>
  * adb shell am instrument -w \
  *   -e class io.github.mbanucu.opencodesetup.BaselineCaptureTest \
- *   -e fraction 0.36 -e native false -e label xterm-80x29 \
+ *   -e fraction 0.36 -e label native-80x29 \
  *   -e command 'seq 1 200' -e settle 800 \
  *   io.github.mbanucu.opencodesetup.test/.RecordingTestRunner
  * </pre>
@@ -77,8 +77,7 @@ public final class BaselineCaptureTest {
     public void capturesTheRequestedBaseline() throws Exception {
         Bundle arguments = InstrumentationRegistry.getArguments();
         float fraction = fractionArgument(arguments);
-        boolean nativeSurface = nativeArgument(arguments);
-        String label = labelArgument(arguments, nativeSurface);
+        String label = labelArgument(arguments);
         String command = commandArgument(arguments);
         long settle = settleArgument(arguments);
 
@@ -110,7 +109,6 @@ public final class BaselineCaptureTest {
                 .putExtra("terminal_title", "baseline-" + label)
                 .putExtra("terminal_font", 8)
                 .putExtra("terminal_fraction", fraction)
-                .putExtra(PageActivity.EXTRA_NATIVE, nativeSurface)
                 .putExtra("screen_file", screen.getName())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 
@@ -134,8 +132,8 @@ public final class BaselineCaptureTest {
         String resize = lastResize(log);
         assertNotNull("the page never logged a resize: line", resize);
 
-        // One quiet moment for the WebView's last paint and the native view's
-        // accessibility rows, then the two capture formats the baseline uses.
+        // One quiet moment for the view's last paint and its accessibility
+        // rows, then the two capture formats the baseline uses.
         // A TUI can publish its first row seconds before its entry page is
         // drawn, so a caller that captures one asks for a longer settle.
         SystemClock.sleep(settle);
@@ -159,7 +157,7 @@ public final class BaselineCaptureTest {
         String line = String.format(Locale.US,
                 "label=%s surface=%s fraction=%s resize=%s screen_bytes=%d"
                         + " screenshot_bytes=%d a11y_bytes=%d package=%s version=%s (%d)",
-                label, nativeSurface ? "native" : "xterm", fraction, resize,
+                label, "native", fraction, resize,
                 screen.length(), screenshot.length(), hierarchy.length(),
                 context.getPackageName(), version, versionCode);
         try (FileOutputStream out = new FileOutputStream(summary)) {
@@ -189,27 +187,10 @@ public final class BaselineCaptureTest {
         return fraction;
     }
 
-    /** True only for the two spellings a host script can pass on purpose. */
-    private static boolean nativeArgument(Bundle arguments) {
-        String raw = trimmed(arguments, "native");
-        if (raw == null) {
-            return false;
-        }
-        if ("true".equalsIgnoreCase(raw)) {
-            return true;
-        }
-        if ("false".equalsIgnoreCase(raw)) {
-            return false;
-        }
-        throw new AssertionError("native must be true or false: '" + raw + "'");
-    }
-
-    /** A safe file stem; a label has no default because it names the capture. */
-    private static String labelArgument(Bundle arguments, boolean nativeSurface) {
+    /** A safe file stem; the default names the only surface. */
+    private static String labelArgument(Bundle arguments) {
         String raw = trimmed(arguments, "label");
-        String label = raw == null || raw.isEmpty()
-                ? (nativeSurface ? "native" : "xterm")
-                : raw;
+        String label = raw == null || raw.isEmpty() ? "native" : raw;
         if (!SAFE_LABEL.matcher(label).matches()) {
             throw new AssertionError("label is not a safe file stem: '" + label
                     + "' (allowed: letters, digits, dot, underscore, dash)");

@@ -72,7 +72,7 @@ public final class TerminalHeightTest {
                 // that would clear it.
                 String name = "height-" + fraction + ".txt";
                 new File(context.getExternalFilesDir(null), name).delete();
-                context.startActivity(TerminalPage.xtermOpening(context, name)
+                context.startActivity(TerminalPage.opening(context, name)
                         .putExtra("terminal_fraction", fraction)
                         .putExtra("filler_lines", 300)
                         .putExtra("terminal_title", "Height probe"));

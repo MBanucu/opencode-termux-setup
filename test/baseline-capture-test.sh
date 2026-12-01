@@ -8,13 +8,13 @@
 # instrumentation class per grid. This test puts a stub `adb` first on PATH and
 # checks the parts that must be right before a phone is touched:
 #
-#   * --fraction, --native and --label select one combination;
-#   * the default matrix has the four xterm/native starts;
-#   * a bad fraction, boolean, label or option is exit 2;
+#   * --fraction and --label select one combination;
+#   * the default matrix has two native starts;
+#   * a bad fraction, label or option is exit 2;
 #   * no authorised device, only an unauthorised one, or two devices without
 #     --serial is refused (exit 3 for no device, exit 2 for the choice);
 #   * a missing pull is exit 1, not a pass;
-#   * four non-empty pulled files are the only successful end.
+#   * non-empty pulled files are the only successful end.
 #
 # No adb, emulator or device is used.
 set -euo pipefail
@@ -48,7 +48,7 @@ chmod +x "$trap_bin/adb"
 
 echo "the help text names the combination options"
 help=$(PATH="$trap_bin:$PATH" bash "$script" --help 2>&1)
-for option in --fraction --native --label --command --settle --serial --out --list; do
+for option in --fraction --label --command --settle --serial --out --list; do
     if printf '%s' "$help" | grep -qF -- "$option"; then
         pass "--help documents $option"
     else
@@ -56,16 +56,14 @@ for option in --fraction --native --label --command --settle --serial --out --li
     fi
 done
 
-echo "the default matrix is four xterm/native starts"
+echo "the default matrix is two native starts"
 if ! matrix=$(PATH="$trap_bin:$PATH" bash "$script" --list 2>&1); then
     fail "--list failed without a device"
 else
     pass "--list succeeds without adb"
     for entry in \
-        "0.36 false xterm-80x29" \
-        "0.55 false xterm-80x44" \
-        "0.36 true native-80x29" \
-        "0.55 true native-80x44"; do
+        "0.36 native-80x29" \
+        "0.55 native-80x44"; do
         if printf '%s\n' "$matrix" | grep -qxF -- "$entry"; then
             pass "default matrix has: $entry"
         else
@@ -73,18 +71,17 @@ else
         fi
     done
     rows=$(printf '%s\n' "$matrix" | grep -cE '^[0-9]' || true)
-    if [ "$rows" -eq 4 ]; then
-        pass "default matrix has four combinations"
+    if [ "$rows" -eq 2 ]; then
+        pass "default matrix has two combinations"
     else
-        fail "default matrix has $rows combinations, expected 4"
+        fail "default matrix has $rows combinations, expected 2"
     fi
 fi
 
 echo "one combination is selected by the flags"
 for args in \
-    "--fraction 0.41|0.41 false xterm" \
-    "--native true|0.55 true native" \
-    "--fraction 0.42 --native true --label custom|custom"; do
+    "--fraction 0.41|0.41 native" \
+    "--label custom|custom"; do
     flags=${args%%|*}
     expected=${args#*|}
     if ! output=$(PATH="$trap_bin:$PATH" bash "$script" --list $flags 2>&1); then
@@ -124,8 +121,6 @@ expect_usage "a non-numeric fraction" --fraction nope
 expect_usage "a zero fraction" --fraction 0
 expect_usage "a fraction above one" --fraction 1.5
 expect_usage "an empty fraction" --fraction ""
-expect_usage "an unknown native value" --native maybe
-expect_usage "an empty native value" --native ""
 expect_usage "a label with a path" --label ../escape
 expect_usage "an empty label" --label ""
 expect_usage "a missing fraction value" --fraction
@@ -273,7 +268,7 @@ make_stub "$tmp/missing-pull" missing-pull
 set +e
 output=$(PATH="$tmp/missing-pull:$PATH" bash "$script" \
     --apk "$tmp/app.apk" --test-apk "$tmp/test.apk" \
-    --fraction 0.4 --native true --label fake --out "$tmp/out-missing" 2>&1)
+    --fraction 0.4 --label fake --out "$tmp/out-missing" 2>&1)
 status=$?
 set -e
 if [ "$status" -eq 1 ] && printf '%s' "$output" | grep -qF 'missing capture'; then
@@ -287,13 +282,13 @@ else
     pass "the failed run left no summary"
 fi
 
-echo "four non-empty pulls are the successful path"
+echo "the pulled files are the successful path"
 make_stub "$tmp/capture" capture
 : >"$tmp/shell.log"
 set +e
 output=$(ADB_SHELL_LOG="$tmp/shell.log" PATH="$tmp/capture:$PATH" bash "$script" \
     --apk "$tmp/app.apk" --test-apk "$tmp/test.apk" --settle 2500 \
-    --fraction 0.4 --native true --label fake --out "$tmp/out-capture" 2>&1)
+    --fraction 0.4 --label fake --out "$tmp/out-capture" 2>&1)
 status=$?
 set -e
 if [ "$status" -eq 0 ] && printf '%s' "$output" | grep -qF '1 baseline capture(s)'; then

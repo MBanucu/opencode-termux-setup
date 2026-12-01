@@ -10,11 +10,4 @@ test/.deps/
 test/.cache/
 android/local.properties
 __pycache__/
-
-# Sample apps build to out/; xterm.js is copied into the WebView sample at
-# build time so the repository keeps one copy of it.
-samples/out/
-samples/xterm-a11y/assets/xterm/
-# The terminal font is copied into a sample's assets at build time, like xterm.
-samples/*/assets/terminal-mono.ttf
 .tmp/

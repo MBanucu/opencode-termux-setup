@@ -9,7 +9,7 @@ House rules: [MBanucu/phone-link-proxy#141](https://github.com/MBanucu/phone-lin
 
 ## Terminal baselines
 
-The four starts from the roadmap's
+The two native starts from the roadmap's
 [baseline capture](../terminal-module-roadmap.md#baseline-capture-phone-recorded-2026-12-01).
 They are crops of `UiDevice.takeScreenshot()` on the Blackview XPLORE 2
 (Android 15, DokeOS 4.2, 1440x3200, 640 dpi) on 2026-12-01, with
@@ -21,14 +21,12 @@ frame.
 
 | file | alt text | grid |
 |---|---|---|
-| `baselines/baseline-xterm-80x29.png` | The xterm terminal page at 74 columns by 29 rows, showing the end of `seq 1 200` and `exit code 0` | xterm, fraction 0.337, `resize:{"cols":74,"rows":29,...}` |
-| `baselines/baseline-xterm-80x44.png` | The xterm terminal page at 74 columns by 44 rows, showing the end of `seq 1 200` and `exit code 0` | xterm, fraction 0.495, `resize:{"cols":74,"rows":44,...}` |
 | `baselines/baseline-native-80x29.png` | The native terminal page at 80 columns by 29 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.337, `resize:{"cols":80,"rows":29,...}` |
 | `baselines/baseline-native-80x44.png` | The native terminal page at 80 columns by 44 rows, showing the end of `seq 1 200`, `exit code 0` and the copy control | native, fraction 0.506, `resize:{"cols":80,"rows":44,...}` |
 
 ### opencode entry page
 
-The four `opencode` captures from the roadmap's
+The two native `opencode` captures from the roadmap's
 [opencode entry page](../terminal-module-roadmap.md#opencode-entry-page). They
 are the same kind of crop, taken on 2026-12-01 with the debug APKs from
 `8262bc5` (CI run `46624548618`), `terminal_font=8`, the default 800 ms settle
@@ -40,8 +38,6 @@ path is in frame; the prompt suggestion is opencode's random example.
 
 | file | alt text | grid |
 |---|---|---|
-| `baselines/opencode-xterm-74x29.png` | The opencode entry page in the xterm fallback at 74 columns by 29 rows: tab row, block logo, prompt box and `2.4.3` version | xterm, fraction 0.337, `resize:{"cols":74,"rows":29,...}` |
-| `baselines/opencode-xterm-74x44.png` | The opencode entry page in the xterm fallback at 74 columns by 44 rows | xterm, fraction 0.495, `resize:{"cols":74,"rows":44,...}` |
 | `baselines/opencode-native-80x29.png` | The opencode entry page in the native terminal at 80 columns by 29 rows: tab row, block logo, prompt box, status row and `2.4.3` version | native, fraction 0.337, `resize:{"cols":80,"rows":29,...}` |
 | `baselines/opencode-native-80x44.png` | The opencode entry page in the native terminal at 80 columns by 44 rows | native, fraction 0.506, `resize:{"cols":80,"rows":44,...}` |
 

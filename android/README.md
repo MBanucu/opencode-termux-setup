@@ -19,10 +19,11 @@ That output is live and it looks like Termux. The command runs under a pseudo
 terminal (`script`, when Termux has it), so apt draws its progress bar and colours
 programs emit are really produced; the bytes are copied to the app over a
 loopback socket while the command runs, so the page fills as apt works rather
-than when it exits. The bytes go, unchanged, into [xterm.js](https://xtermjs.org)
-inside a WebView: the emulator that reads them is the one every browser terminal
-uses, so `\r`, SGR colour, wrapping, cursor movement and scrollback behave as in
-the Termux window instead of depending on this app's own escape parsing.
+than when it exits. The bytes go, unchanged, into the native
+[`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
+view: its emulator reads `\r`, SGR colour, wrapping, cursor movement and
+scrollback, so the page behaves as in the Termux window instead of depending on
+this app's own escape parsing.
 
 "Uninstall opencode" opens a page instead of a dialog, because removing the
 package and deleting the user's data are very different outcomes. The page
@@ -57,15 +58,15 @@ the latest release.
 
 ## Constraints kept from the reference app
 
-- **Two pinned libraries, nothing else.** The app resolves
-  `io.github.mbanucu:termux-run-command:0.1.0` (AAR) and
-  `io.github.mbanucu:termux-result:0.1.0` (JAR) from Maven Central, pinned in
-  `gradle/libs.versions.toml`, for the Termux `RUN_COMMAND` intent and its
-  result. No AndroidX, no networking, no analytics — four small activities plus
-  one `BroadcastReceiver`. The terminal is xterm.js 5.5.0 (MIT), vendored under
-  `app/src/main/assets/` with its licence and loaded from
-  `file:///android_asset`; the WebView has network loads blocked and never
-  leaves that asset.
+- **Three pinned libraries, nothing else.** The app resolves
+  `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
+  `io.github.mbanucu:termux-result:0.1.0` (JAR) and
+  `io.github.mbanucu:android-accessible-terminal:0.3.2` (AAR) from Maven
+  Central, pinned in `gradle/libs.versions.toml`, for the Termux `RUN_COMMAND`
+  intent and its result and for the terminal view. No AndroidX, no networking,
+  no analytics — four small activities plus one `BroadcastReceiver`. The
+  terminal is the native GPL-3.0-or-later view; its font is the only file under
+  `app/src/main/assets/`.
 - **One permission**, `com.termux.permission.RUN_COMMAND`, owned by Termux. It is
   requested at the moment of use, and a denial is explained instead of retried.
 - **`allow-external-apps=true`** must be set in `~/.termux/termux.properties`; if
@@ -99,10 +100,9 @@ The classes are split by dependency in `test/e2e-groups.sh`:
 - **`pty`** — `TerminalHeightTest`, `PtySizeTest`, `PtyRenderingTest`,
   `PtyResizeTest` and `NativeTerminalTest`: terminal geometry, the PTY
   width/height a command actually sees, raw escape rendering, live resizing, and
-  the native surface, which is the default (`terminal_native=false` selects
-  xterm): rendering, scrollback, copy-all, typing and alternate-screen input,
-  and the same resize path. They
-  run commands in Termux but install nothing, so they also run in `--ui-only`.
+  the native surface: rendering, scrollback, copy-all, typing and
+  alternate-screen input, and the resize path. They run commands in Termux but
+  install nothing, so they also run in `--ui-only`.
 - **`install`** — `SetupFlowInstallTest`. **Remove really removes**: it presses
   the page's action, waits for Termux's output, then asks "Check setup" until
   Termux reports `opencode is not installed`; **Start setup really installs**:
@@ -187,7 +187,7 @@ under the user's own shell.
 
 ```
 app/src/main/java/io/github/mbanucu/opencodesetup/
-  PageActivity.java       # shared page: text, inline notice, xterm.js terminal
+  PageActivity.java       # shared page: text, inline notice, native terminal
   MainActivity.java       # the four actions and the check output
   InstallActivity.java    # consent page, prints the install output
   UninstallActivity.java  # keep-or-delete page, one command per choice
@@ -195,6 +195,6 @@ app/src/main/java/io/github/mbanucu/opencodesetup/
   Commands.java           # the command strings, defined once
   TermuxCommands.java     # the wrapper text; sends TermuxCommand's intent
   RunCommandReceiver.java # formats TermuxResult for the page and last-result.txt
-app/src/main/assets/      # terminal.html and the vendored xterm.js (MIT)
+app/src/main/assets/      # terminal-mono.ttf for the native view
 app/src/main/res/values/  # strings (all user-facing text), theme
 ```

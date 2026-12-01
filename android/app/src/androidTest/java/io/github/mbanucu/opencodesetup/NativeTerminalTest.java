@@ -33,13 +33,11 @@ import java.util.regex.Pattern;
 /**
  * The native pages: the default for both read-only and interactive launches.
  *
- * <p>The native {@code TerminalView} has to do the same job as the xterm page:
- * interpret the PTY's bytes, publish what it shows to {@code live-output.txt},
- * keep scrollback, follow the window with a resize of the real PTY, copy
- * everything, and on an interactive page carry typed lines and full-screen keys
- * back to the PTY. Each case here launches the real page with the flag on; the
- * xterm cases stay in {@link PtyRenderingTest} and {@link PtyResizeTest} and
- * prove the default did not move.
+ * <p>The native {@code TerminalView} has to interpret the PTY's bytes, publish
+ * what it shows to {@code live-output.txt}, keep scrollback, follow the window
+ * with a resize of the real PTY, copy everything, and on an interactive page
+ * carry typed lines and full-screen keys back to the PTY. Each case here
+ * launches the real page.
  */
 @RunWith(AndroidJUnit4.class)
 public final class NativeTerminalTest {
@@ -177,11 +175,10 @@ public final class NativeTerminalTest {
     }
 
     @Test
-    public void aReadOnlyParentForwardsTheFlagToItsTerminalPage() throws Exception {
+    public void aReadOnlyParentLaunchesTheNativeTerminalPage() throws Exception {
         long mark = events.length();
         TestMilestones.mark("native-parent");
         context.startActivity(new Intent(context, CheckActivity.class)
-                .putExtra(PageActivity.EXTRA_NATIVE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 
         UiObject2 run = device.wait(Until.findObject(By.text("Run check")), 20_000);
@@ -191,18 +188,15 @@ public final class NativeTerminalTest {
         boolean nativePage = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
         assertTrue("the check page launched its terminal on the native surface", nativePage);
-        assertFalse("the read-only native page did not fall back to xterm",
-                readFromQuietly(mark).contains("terminal:xterm"));
     }
 
     @Test
-    public void theInteractivePageUsesTheNativeSurfaceByDefault() throws Exception {
+    public void theInteractivePageUsesTheNativeSurface() throws Exception {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-default");
-        // A fresh task: a reused page keeps the renderer it was built with, and
-        // the point here is what an unflagged launch builds, not what an
-        // earlier native case left on top.
+        // A fresh task: the page builds its terminal from the intent, so an
+        // earlier case must not lend it one.
         context.startActivity(TerminalPage.opening(context, screen.getName())
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("terminal_input", true)
@@ -212,30 +206,8 @@ public final class NativeTerminalTest {
 
         boolean nativePage = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
-        assertTrue("the default input page is the native surface", nativePage);
-        assertFalse("an unflagged launch did not fall back to xterm",
-                readFromQuietly(mark).contains("terminal:xterm"));
+        assertTrue("the interactive page uses the native surface", nativePage);
         awaitScreen(text -> text.contains("native stays"));
-    }
-
-    @Test
-    public void theXtermFallbackStaysSelectable() throws Exception {
-        long mark = events.length();
-        screen.delete();
-        TestMilestones.mark("xterm-fallback");
-        context.startActivity(TerminalPage.xtermOpening(context, screen.getName())
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra("terminal_input", true)
-                .putExtra(EXTRA_PROBE, Base64.encodeToString("xterm stays\n".getBytes(
-                        StandardCharsets.UTF_8), Base64.NO_WRAP))
-                .putExtra("terminal_title", "Interactive fallback"));
-
-        boolean xterm = FileWatcher.await(events,
-                () -> readFromQuietly(mark).contains("terminal:xterm"), AWAIT);
-        assertTrue("terminal_native=false still selects the xterm fallback", xterm);
-        assertFalse("the fallback launch did not build the native surface",
-                readFromQuietly(mark).contains("terminal:native"));
-        awaitScreen(text -> text.contains("xterm stays"));
     }
 
     @Test
@@ -243,7 +215,7 @@ public final class NativeTerminalTest {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-interactive-line");
-        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+        context.startActivity(TerminalPage.freshOpening(context, screen.getName())
                 .putExtra("terminal_input", true)
                 .putExtra("terminal_command", LINE_COMMAND)
                 .putExtra("terminal_label", "Native input")
@@ -254,8 +226,6 @@ public final class NativeTerminalTest {
         assertTrue("the input page selected the native surface",
                 readFromQuietly(mark).contains("terminal:native"));
         assertTrue("the native grid reported itself", readFromQuietly(mark).contains("resize:"));
-        assertFalse("a stale xterm event would mean the wrong renderer",
-                readFromQuietly(mark).contains("terminal:xterm"));
 
         focusNativeView();
         device.executeShellCommand("input text hello");
@@ -293,7 +263,7 @@ public final class NativeTerminalTest {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-interactive-raw");
-        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+        context.startActivity(TerminalPage.freshOpening(context, screen.getName())
                 .putExtra("terminal_input", true)
                 .putExtra("terminal_command", RAW_COMMAND)
                 .putExtra("terminal_label", "Native raw")
@@ -322,7 +292,7 @@ public final class NativeTerminalTest {
         long mark = events.length();
         screen.delete();
         TestMilestones.mark("native-footer-ctrl");
-        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+        context.startActivity(TerminalPage.freshOpening(context, screen.getName())
                 .putExtra("terminal_input", true)
                 .putExtra("terminal_command", CONTROL_COMMAND)
                 .putExtra("terminal_label", "Native ctrl")
@@ -358,7 +328,7 @@ public final class NativeTerminalTest {
 
         int[] before;
         try (TestMilestones.Step ignored = TestMilestones.step("native command prints its size")) {
-            context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+            context.startActivity(TerminalPage.freshOpening(context, screen.getName())
                     .putExtra("terminal_command", SIZES)
                     .putExtra("terminal_label", "Native resize")
                     .putExtra("terminal_description", "")
@@ -394,7 +364,7 @@ public final class NativeTerminalTest {
 
     /** Starts the read-only terminal page with the native surface and these bytes. */
     private void open(String ptyBytes, String title) {
-        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+        context.startActivity(TerminalPage.freshOpening(context, screen.getName())
                 .putExtra(EXTRA_PROBE,
                         Base64.encodeToString(ptyBytes.getBytes(StandardCharsets.UTF_8),
                                 Base64.NO_WRAP))

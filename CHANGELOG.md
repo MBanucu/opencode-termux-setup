@@ -6,6 +6,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Changed
+
+- The terminal is the native `TerminalView` everywhere: the xterm.js WebView,
+  its JavaScript bridge and the `terminal_native` flag are gone. Colours,
+  scrollback, selection, copy and the editable prompt now have one
+  implementation instead of two (#50).
+
+### Removed
+
+- The Gradle-free sample apps and their vendored `termux-apkbuild` pipeline.
+  The samples moved to
+  [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal)
+  with the view; the xterm comparison sample is gone with the fallback.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added
@@ -70,7 +86,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.1.0

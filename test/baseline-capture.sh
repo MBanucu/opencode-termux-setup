@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Captures the xterm and native terminal baselines into an output directory.
+# Captures the native terminal baselines into an output directory.
 #
 #   bash test/baseline-capture.sh [options]
 #
@@ -10,7 +10,7 @@
 # instrumentation test, which already has the app's UID:
 #
 #   adb shell am instrument -w -e class ...BaselineCaptureTest \
-#     -e fraction ... -e native true|false -e label ... -e command ...
+#     -e fraction ... -e label ... -e command ...
 #
 # This script installs both debug APKs, runs that test once per combination,
 # pulls baseline-<label>.{txt,png,xml,summary} into --out, and fails if any of
@@ -18,8 +18,7 @@
 #
 # Options:
 #   --fraction F      terminal_fraction for one combination (0 < F <= 1)
-#   --native BOOL     true uses the native surface; false keeps xterm
-#   --label STEM      file stem for one combination (default: xterm or native)
+#   --label STEM      file stem for one combination (default: native)
 #   --command CMD     command the page runs (default: seq 1 200)
 #   --settle MS       pause before the screenshot (default: 800); raise it for
 #                     a TUI whose entry page draws after its first output
@@ -30,12 +29,11 @@
 #   --list            print the combinations without touching a device
 #   --help            this text
 #
-# Giving --fraction, --native or --label runs exactly that one combination.
-# Without them the default matrix is four starts on an XPLORE 2:
-#   xterm 80x29, xterm 80x44, native 80x29, native 80x44.
-# The fractions are starting points. A native page reserves one row, so adjust
-# its fraction until baseline-<label>.summary reports the rows the label names;
-# rerun one combination with --fraction and the same --label.
+# Giving --fraction or --label runs exactly that one combination. Without them
+# the default matrix is two starts on an XPLORE 2: native 80x29 and native
+# 80x44. The fractions are starting points. A native page reserves one row, so
+# adjust its fraction until baseline-<label>.summary reports the rows the label
+# names; rerun one combination with --fraction and the same --label.
 #
 # Needs Termux installed with allow-external-apps=true, and one authorised adb
 # device. No device is exit 3, a bad option is exit 2, and a missing capture is
@@ -54,21 +52,16 @@ serial=""
 command="seq 1 200"
 settle=800
 fraction=""
-native=""
 label=""
 fraction_set=false
-native_set=false
 label_set=false
 list_only=false
 
-# Fraction first, then the surface, then the file stem. The 0.36/0.55 starts
-# are the xterm 29/44-row heights on a 1440x3200 phone at density 4; the native
-# rows are measured and adjusted from its own summary.
+# Fraction then the file stem. The 0.36/0.55 starts are measured from the
+# native page's own summary on a 1440x3200 phone at density 4.
 default_matrix=(
-    "0.36 false xterm-80x29"
-    "0.55 false xterm-80x44"
-    "0.36 true native-80x29"
-    "0.55 true native-80x44"
+    "0.36 native-80x29"
+    "0.55 native-80x44"
 )
 
 usage() {
@@ -91,10 +84,6 @@ valid_fraction() {
     awk -v f="$1" 'BEGIN { exit !(f > 0 && f <= 1) }'
 }
 
-valid_native() {
-    [ "$1" = true ] || [ "$1" = false ]
-}
-
 valid_label() {
     [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
 }
@@ -112,12 +101,6 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] || usage_error "--fraction needs a value"
             fraction=$2
             fraction_set=true
-            shift 2
-            ;;
-        --native)
-            [ $# -ge 2 ] || usage_error "--native needs true or false"
-            native=${2,,}
-            native_set=true
             shift 2
             ;;
         --label)
@@ -182,39 +165,32 @@ valid_settle "$settle" \
     || usage_error "settle must be a whole number of milliseconds from 0 to 60000: '$settle'"
 
 combos=()
-if $fraction_set || $native_set || $label_set; then
+if $fraction_set || $label_set; then
     if $fraction_set; then
         valid_fraction "$fraction" \
             || usage_error "fraction must be greater than 0 and at most 1: '$fraction'"
     else
         fraction=0.55
     fi
-    if $native_set; then
-        valid_native "$native" \
-            || usage_error "native must be true or false: '$native'"
-    else
-        native=false
-    fi
     if $label_set; then
         valid_label "$label" \
             || usage_error "label is not a safe file stem: '$label'"
     else
-        if [ "$native" = true ]; then label=native; else label=xterm; fi
+        label=native
     fi
-    combos+=("$fraction $native $label")
+    combos+=("$fraction $label")
 else
     combos=("${default_matrix[@]}")
 fi
 
 for combo in "${combos[@]}"; do
-    read -r f n l <<<"$combo"
+    read -r f l <<<"$combo"
     valid_fraction "$f" || usage_error "fraction must be greater than 0 and at most 1: '$f'"
-    valid_native "$n" || usage_error "native must be true or false: '$n'"
     valid_label "$l" || usage_error "label is not a safe file stem: '$l'"
 done
 
 if $list_only; then
-    printf '%s\n' "fraction native label"
+    printf '%s\n' "fraction label"
     for combo in "${combos[@]}"; do
         printf '%s\n' "$combo"
     done
@@ -311,9 +287,9 @@ shell_quote() {
 }
 
 run_one() {
-    local f=$1 n=$2 l=$3 log
+    local f=$1 l=$2 log
     log=$out/logs/baseline-$l.instrumentation.log
-    printf '== %s (fraction %s, native %s) ==\n' "$l" "$f" "$n"
+    printf '== %s (fraction %s) ==\n' "$l" "$f"
 
     # A capture left by an earlier run must not be pulled as this run's
     # evidence. The test also deletes its own files before it starts.
@@ -323,7 +299,7 @@ run_one() {
 
     local instrument
     instrument="am instrument -w --no-window-animation -e class $class"
-    instrument+=" -e fraction $f -e native $n -e label $l -e settle $settle"
+    instrument+=" -e fraction $f -e label $l -e settle $settle"
     instrument+=" -e command $(shell_quote "$command") $runner"
     adb -s "$serial" shell "$instrument" >"$log" 2>&1 || true
 
@@ -358,8 +334,8 @@ run_one() {
 
 failures=0
 for combo in "${combos[@]}"; do
-    read -r f n l <<<"$combo"
-    if ! run_one "$f" "$n" "$l"; then
+    read -r f l <<<"$combo"
+    if ! run_one "$f" "$l"; then
         failures=$((failures + 1))
     fi
 done

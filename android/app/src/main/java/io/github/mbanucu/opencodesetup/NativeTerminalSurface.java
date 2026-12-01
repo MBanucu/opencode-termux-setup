@@ -18,15 +18,15 @@ import io.github.mbanucu.terminal.TerminalView;
  * page's {@code LiveStream}. The terminal's own {@link TerminalView#paste}
  * keeps bracketed paste and the alternate screen working.
  *
- * <p>The screen is published on the same quarter-second cadence as the WebView
- * page, and only when its text changed, so {@code live-output.txt} and the tests
- * that read it keep the same shape without an event per PTY chunk. Accessibility
+ * <p>The screen is published on a quarter-second cadence and only when its text
+ * changed, so {@code live-output.txt} and the tests that read it keep the same
+ * shape without an event per PTY chunk. Accessibility
  * is the view's row and prompt nodes, not an opaque description; copy-all still
  * reads {@link #screenText()}.
  */
 final class NativeTerminalSurface implements TerminalSurface {
 
-    /** More than the xterm page's 3000 rows, so long installs keep their start. */
+    /** Enough rows that long installs keep their start. */
     static final int HISTORY_LIMIT = 5000;
 
     /** The page owns the file cadence; this is only how often it is asked. */
@@ -81,8 +81,8 @@ final class NativeTerminalSurface implements TerminalSurface {
         view.setHistoryLimit(HISTORY_LIMIT);
         view.setAnnounceOutput(true);
         view.setSizeListener((cols, rows) -> host.onGrid(cols, rows));
-        // The xterm page answers DA/DSR and colour queries from its own
-        // emulator; the native view needs the same path back to the command.
+        // The view answers DA/DSR and colour queries from its own emulator;
+        // this is the path back to the command.
         view.setReplySink(bytes -> this.host.onReply(bytes));
         ui.post(publisher);
     }
@@ -160,8 +160,8 @@ final class NativeTerminalSurface implements TerminalSurface {
 
     @Override
     public void lockFit() {
-        // The native grid follows the window and the view follows the bottom;
-        // unlike xterm there is no frozen grid to trim.
+        // The grid follows the window and the view follows the bottom; there
+        // is no frozen grid to trim.
         view.setFollowOutput(true);
         view.scrollToBottom();
     }
@@ -199,8 +199,8 @@ final class NativeTerminalSurface implements TerminalSurface {
 
     @Override
     public void blurKeyboard() {
-        // Unlike xterm there is no hidden textarea to blur: the view is the
-        // editor, so dropping its focus and hiding the window is enough.
+        // The view is the editor, so dropping its focus and hiding the window
+        // is enough.
         view.clearFocus();
         InputMethodManager ime =
                 (InputMethodManager) view.getContext().getSystemService(
@@ -221,7 +221,7 @@ final class NativeTerminalSurface implements TerminalSurface {
         ui.removeCallbacks(publisher);
     }
 
-    /** Sends the screen only when output moved, as the xterm page does. */
+    /** Sends the screen only when output moved. */
     private void publish() {
         if (closed || !dirty) {
             return;
