@@ -96,11 +96,13 @@ public final class NativeTerminalTest {
     /**
      * A command that owns the alternate screen and prints the decimal code of
      * the one raw key it reads, so a footer modifier can be checked on the byte
-     * the program actually got.
+     * the program actually got. A second key closes it, so the test can read
+     * the code the program saw before the view returns to the primary screen.
      */
     private static final String CONTROL_COMMAND = "stty raw -echo; "
             + "printf '\\033[?1049h'; printf 'CTRL\\r\\n'; "
             + "dd bs=1 count=1 2>/dev/null | od -An -tu1; printf 'CODE\\r\\n'; "
+            + "dd bs=1 count=1 2>/dev/null >/dev/null; "
             + "printf '\\033[?1049l'; stty sane; printf 'DONE\\r\\n'";
 
     /** The decimal code {@code od} prints for ETX, which is Ctrl+C. */
@@ -341,6 +343,10 @@ public final class NativeTerminalTest {
                 CONTROL_CODE.matcher(shown).find());
         assertTrue("the page wrote down the key it sent",
                 readFromQuietly(mark).contains("input:"));
+
+        // Let the program leave the alternate screen, then prove the view came
+        // back to the primary screen instead of staying on the program's grid.
+        device.executeShellCommand("input text d");
         awaitScreen(text -> text.contains("DONE"));
     }
 
