@@ -505,7 +505,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
 
                 @Override
                 public void raw(String text) {
-                    sendTyped(text.getBytes(StandardCharsets.UTF_8));
+                    sendTyped(rawKey(text));
                 }
             });
             frame.addView(terminal.view(), new FrameLayout.LayoutParams(
@@ -1677,6 +1677,23 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         }
         Diagnostics.log(this, "input:" + bytes.length);
         liveStream.send(bytes);
+    }
+
+    /**
+     * The bytes for one key the native view handed back.
+     *
+     * <p>The view encodes Ctrl and Alt on a hardware key itself, but a soft
+     * keyboard has neither: its letters arrive as plain text. The footer's
+     * armed modifier is applied here, the way xterm's hidden textarea applies
+     * it, and only to a single character. A paste, an arrow sequence or a
+     * submitted line is already a complete string; rewriting its first byte
+     * would corrupt it.
+     */
+    private byte[] rawKey(String text) {
+        if (text.codePointCount(0, text.length()) != 1) {
+            return text.getBytes(StandardCharsets.UTF_8);
+        }
+        return control(text.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

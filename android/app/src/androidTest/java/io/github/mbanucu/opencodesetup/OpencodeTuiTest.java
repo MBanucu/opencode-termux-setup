@@ -269,15 +269,20 @@ public final class OpencodeTuiTest {
     }
 
     /**
-     * The leader, from its own presses.
+     * The leader, from the page's own Ctrl key.
      *
-     * <p>Two separate shell calls: a merged {@code input} delivered no
-     * keystrokes at all on this device, and opencode has to see ctrl+x and then
-     * the key inside its leader timeout.
+     * <p>While the soft keyboard is up the IME owns the window's key events,
+     * and a ctrl+x injected with {@code input keycombination} never reached the
+     * view. The footer's Ctrl applies the modifier to the next character the
+     * terminal receives, which is also the path a person uses; the key after
+     * it follows in a second call so opencode sees both inside its leader
+     * timeout.
      */
     private static void leader(UiDevice device, int key) throws IOException {
-        device.executeShellCommand("input keycombination "
-                + KeyEvent.KEYCODE_CTRL_LEFT + " " + KeyEvent.KEYCODE_X);
+        UiObject2 ctrl = device.wait(Until.findObject(By.text("CTRL")), SHORT);
+        assertNotNull("the terminal page offers its Ctrl key", ctrl);
+        ctrl.click();
+        device.executeShellCommand("input keyevent " + KeyEvent.KEYCODE_X);
         device.executeShellCommand("input keyevent " + key);
     }
 

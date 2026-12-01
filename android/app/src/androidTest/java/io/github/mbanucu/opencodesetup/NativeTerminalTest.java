@@ -93,6 +93,19 @@ public final class NativeTerminalTest {
     /** The three decimal codes {@code od} prints after the keys a, b and c. */
     private static final Pattern RAW_CODES = Pattern.compile("(?m)^\\s*97\\s+98\\s+99\\s*$");
 
+    /**
+     * A command that owns the alternate screen and prints the decimal code of
+     * the one raw key it reads, so a footer modifier can be checked on the byte
+     * the program actually got.
+     */
+    private static final String CONTROL_COMMAND = "stty raw -echo; "
+            + "printf '\\033[?1049h'; printf 'CTRL\\r\\n'; "
+            + "dd bs=1 count=1 2>/dev/null | od -An -tu1; printf 'CODE\\r\\n'; "
+            + "printf '\\033[?1049l'; stty sane; printf 'DONE\\r\\n'";
+
+    /** The decimal code {@code od} prints for ETX, which is Ctrl+C. */
+    private static final Pattern CONTROL_CODE = Pattern.compile("(?m)^\\s*3\\s*$");
+
     /** The native view's accessibility class name, as AAT publishes it. */
     private static final String NATIVE_VIEW = "io.github.mbanucu.terminal.TerminalView";
 
@@ -299,6 +312,35 @@ public final class NativeTerminalTest {
         // Let the program leave the alternate screen, then prove the view came
         // back to the primary screen instead of staying on the program's grid.
         device.executeShellCommand("input text d");
+        awaitScreen(text -> text.contains("DONE"));
+    }
+
+    @Test
+    public void theFooterCtrlReachesTheNativePty() throws Exception {
+        long mark = events.length();
+        screen.delete();
+        TestMilestones.mark("native-footer-ctrl");
+        context.startActivity(TerminalPage.nativeOpening(context, screen.getName())
+                .putExtra("terminal_input", true)
+                .putExtra("terminal_command", CONTROL_COMMAND)
+                .putExtra("terminal_label", "Native ctrl")
+                .putExtra("terminal_description", "reads one raw key")
+                .putExtra("terminal_title", "Native ctrl probe"));
+
+        awaitScreen(text -> text.contains("CTRL"));
+        focusNativeView();
+
+        UiObject2 ctrl = device.wait(Until.findObject(By.text("CTRL")), AWAIT);
+        assertNotNull("the interactive page offers its Ctrl key", ctrl);
+        ctrl.click();
+        device.executeShellCommand("input text c");
+
+        String shown = awaitScreen(text -> text.contains("CODE"));
+        assertTrue("the footer Ctrl turned c into ETX on the PTY: "
+                        + shown.replace("\n", " | "),
+                CONTROL_CODE.matcher(shown).find());
+        assertTrue("the page wrote down the key it sent",
+                readFromQuietly(mark).contains("input:"));
         awaitScreen(text -> text.contains("DONE"));
     }
 

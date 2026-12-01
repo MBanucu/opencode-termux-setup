@@ -218,7 +218,10 @@ the view to `TerminalView`:
   submitted line and `setRawInput` at alternate-screen keystrokes; both become
   bytes on the existing `LiveStream` connection. A submitted line is sent with
   the carriage return Termux's own Enter sends. The page's `type(byte[])` footer
-  keys keep taking their existing direct path.
+  keys keep taking their existing direct path, and an armed Ctrl/Alt is applied
+  to a one-character key the native view hands back (`rawKey`), so the footer
+  modifier also reaches a soft keyboard that has no Ctrl of its own. A paste,
+  an arrow sequence or a submitted line is left whole.
 - `TerminalSurface.paste` asks the renderer to paste. On the native path this is
   AAT's `paste(String)`: bracketed paste is wrapped when the program asked for
   it, and the alternate screen receives the block while the primary screen joins
