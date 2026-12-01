@@ -35,7 +35,7 @@ library version it builds against. The phone tools sit beside the bottom layer:
 | --- | --- | --- | --- | --- |
 | [`opencode-termux-setup`](https://github.com/MBanucu/opencode-termux-setup) | opencode installer, APT/bootstrap docs, setup app | `main` | [recipe](../fdroiddata/io.github.mbanucu.opencodesetup.yml) (resubmit) | on demand: `v*` GitHub release + `android-v*` F-Droid tag; 0.4.1 latest |
 | [`freebuff-native-termux`](https://github.com/MBanucu/freebuff-native-termux) | Freebuff installer, glibc shim, `.deb`, signed APT/Pages repo, setup app | `main` | [recipe](https://github.com/MBanucu/freebuff-native-termux/blob/main/fdroiddata/io.github.mbanucu.freebuffnative.yml) (resubmit) | on demand: `v*` package/APT, `android-v*` app; 1.2.0 package, 0.1.0 app |
-| [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework) | Shared `SetupAgent`/`SetupStatus` contract, `SetupFlow`, Termux preflight and status pages; no agent names | `main` | none (AAR) | not released; 0.1.0 planned in [#66](https://github.com/MBanucu/opencode-termux-setup/issues/66) |
+| [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework) | Shared `SetupAgent`/`SetupStatus` contract and validation; `SetupFlow` and Termux preflight next ([#67](https://github.com/MBanucu/opencode-termux-setup/issues/67)); no agent names | `main` | none (AAR) | contract merged ([#66](https://github.com/MBanucu/opencode-termux-setup/issues/66)); 0.1.0 release workflow prepared, pending [#67](https://github.com/MBanucu/opencode-termux-setup/issues/67) |
 | [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal) | Native accessible `TerminalView` AAR used by both setup apps | `main` | none (AAR) | on demand: bare `X.Y.Z` tags to Maven Central; 0.3.2 latest ([RELEASING.md](https://github.com/MBanucu/android-accessible-terminal/blob/main/RELEASING.md)) |
 | [`termux-adb-bridge`](https://github.com/MBanucu/termux-adb-bridge) | `termux-run-command` and `termux-result` libraries, plus the `phone-cmd` bridge | `main` | none (AAR/JAR + CLI) | on demand: `v*` tags to Maven Central; 0.1.0 current |
 | [`phone-tools`](https://github.com/MBanucu/phone-tools) and [`termux-actions-runner`](https://github.com/MBanucu/termux-actions-runner) | Phone tooling: `phone-state`/`wake`/`unlock`/`prepare`/`reboot`, and the self-hosted runner install | `main` | none (PyPI/Nix) | `phone-tools` on demand, `v*` to PyPI; 0.1.x current. Runner follows `main` |
@@ -45,8 +45,9 @@ opencode [!58147](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147)
 and freebuff [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019).
 Resubmit after the next `android-v*` tag; the opencode RFP
 ([#4830](https://gitlab.com/fdroid/rfp/-/work_items/4830)) is still open.
-[#71](https://github.com/MBanucu/opencode-termux-setup/issues/71) tracks
-repointing `Builds.commit` after each squash merge.
+The `fdroid commit guard` workflow checks that every `Builds.commit` stays
+reachable from `main` after a squash merge; when it fails,
+`tools/check-fdroid-commit.sh --fix --dry-run` prints a validated one-line fix.
 
 Where to file: opencode app and framework-phase issues go to
 `opencode-termux-setup` for now (epic #65 records the move); Freebuff app and
@@ -71,8 +72,8 @@ ruleset.
 | Repository | Pull request | Main / tag | Release check |
 | --- | --- | --- | --- |
 | `opencode-termux-setup` | `F-Droid metadata`, `build debug apk` (both required) | `build debug apk`, `reproducible release build`, `ui-only`, `Termux smoke build` | `full e2e (arm64)` after publication ([#76](https://github.com/MBanucu/opencode-termux-setup/issues/76)) |
-| `freebuff-native-termux` | `test` (installer, shim, package, APT, Android metadata) | `build debug apk`, `Termux smoke build`, `emulator-e2e`; `apt-repo` on `v*` | Exact-device aarch64 run on the phone; the emulator is compatibility coverage |
-| `termux-setup-framework` | None yet | None yet | 0.1.0 via the AAT/termux-adb-bridge pattern ([#66](https://github.com/MBanucu/opencode-termux-setup/issues/66)); two-app matrix [#70](https://github.com/MBanucu/opencode-termux-setup/issues/70) |
+| `freebuff-native-termux` | `installer (…)`, `package (…)`, `build debug apk`, `F-Droid metadata` (all required) | `build debug apk`, `Termux smoke build`, `emulator-e2e`; `apt-repo` on `v*` | Exact-device aarch64 run on the phone; the emulator is compatibility coverage |
+| `termux-setup-framework` | `Gradle wrapper`, `build and JVM tests` (both required) | `Gradle wrapper`, `build and JVM tests` | `release` publishes 0.1.0 to Maven Central once the secrets exist ([RELEASING.md](https://github.com/MBanucu/termux-setup-framework/blob/main/RELEASING.md)); flow [#67](https://github.com/MBanucu/opencode-termux-setup/issues/67), two-app matrix [#70](https://github.com/MBanucu/opencode-termux-setup/issues/70) |
 | `android-accessible-terminal` | `ci` (JVM suite, AAR, probe) | `ci`, `emulator-e2e` | GitHub release publishes to Maven Central |
 | `termux-adb-bridge` | `ci` | `ci`; `release` on `v*` | Tag publishes both libraries to Maven Central |
 | `phone-tools` | `CI` | `CI`; `release` on `v*` | Tag publishes to PyPI |
@@ -129,9 +130,9 @@ in [`docs/termux-build.md`](termux-build.md#why-the-runner-runs-under-proot) and
    at the commit reachable from `origin/main`, bump
    `CurrentVersion`/`CurrentVersionCode`, and resubmit the metadata (see the
    F-Droid note above). [`fdroiddata/README.md`](../fdroiddata/README.md) has
-   the submission text, and
-   [#71](https://github.com/MBanucu/opencode-termux-setup/issues/71) tracks
-   automating the commit repoint.
+   the submission text. Run `tools/check-fdroid-commit.sh` after the merge; the
+   `fdroid commit guard` workflow fails and prints a validated fix when
+   `Builds.commit` is not reachable from `main`.
 7. **Verify.** Re-check `apksigner verify`, the downloaded asset's SHA-256, an
    in-place upgrade on the phone, and F-Droid's build once the merge request
    lands. The reproducibility check is in
@@ -151,9 +152,9 @@ and its
   with package IDs unchanged. Children: [#64](https://github.com/MBanucu/opencode-termux-setup/issues/64)
   (opencode) and [freebuff-native-termux#44](https://github.com/MBanucu/freebuff-native-termux/issues/44).
 - [#65](https://github.com/MBanucu/opencode-termux-setup/issues/65) chooses the
-  framework plus two thin apps. The framework repository is scaffolded; the
-  contract and flow are [#66](https://github.com/MBanucu/opencode-termux-setup/issues/66)
-  and [#67](https://github.com/MBanucu/opencode-termux-setup/issues/67), the
+  framework plus two thin apps. The contract is merged
+  ([#66](https://github.com/MBanucu/opencode-termux-setup/issues/66)); the flow
+  is [#67](https://github.com/MBanucu/opencode-termux-setup/issues/67), the
   migrations are [#68](https://github.com/MBanucu/opencode-termux-setup/issues/68)
   and [freebuff-native-termux#46](https://github.com/MBanucu/freebuff-native-termux/issues/46),
   supervision is [#69](https://github.com/MBanucu/opencode-termux-setup/issues/69),

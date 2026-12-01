@@ -1,7 +1,7 @@
 # opencode-termux-setup — one-tap installer app
 
 A setup companion for [OpenCode](https://opencode.ai) in Termux, built in the same
-shape as [`freebuff-native`](https://github.com/MBanucu/freebuff-native-termux)'s
+shape as [`freebuff-termux-setup`](https://github.com/MBanucu/freebuff-native-termux)'s
 setup app: a single Android app, one button, no bundled binaries.
 
 It installs nothing by itself. It explains the download, asks for consent, and

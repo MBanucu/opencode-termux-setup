@@ -7,17 +7,17 @@ copy of two files into a merge request.
 
 ## Submitted
 
-Both records are open:
+The metadata merge request and the packaging request were filed; the merge
+request was closed and needs a resubmission after the next `android-v*` tag.
 
 | record | URL | state |
 | --- | --- | --- |
-| metadata merge request | <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147> | open, pipeline green (`fdroid build`, `check apk`) |
+| metadata merge request | <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147> | closed; resubmit after the next `android-v*` tag |
 | packaging request (RFP) | <https://gitlab.com/fdroid/rfp/-/work_items/4830> | open |
 
 Filed with `glab` on this device (authenticated as `MBanucu`). The fork
 `MBanucu/fdroiddata` (project 89128873) already existed from an earlier app, so
-the two metadata files went onto branch `opencode-setup` there through the
-commits API.
+the two metadata files were pushed to a branch there through the commits API.
 
 ### Endpoint and scanner quirks worth knowing
 
@@ -28,9 +28,9 @@ commits API.
   git's own merge-request push options:
 
   ```bash
-  git -c credential.helper='!glab auth git-credential' push origin opencode-setup \
+  git -c credential.helper='!glab auth git-credential' push origin opencode-termux-setup \
     -o merge_request.create -o merge_request.target=master \
-    -o merge_request.title="New app: opencode-setup (io.github.mbanucu.opencodesetup)"
+    -o merge_request.title="New app: opencode-termux-setup (io.github.mbanucu.opencodesetup)"
   ```
 
   GitLab creates the request from the receive-pack side and prints the number;
@@ -100,15 +100,16 @@ reports `opencode --version` back.
 ## What fdroiddata's CI insists on
 
 These are the rules that break naive submissions, learned from the sibling app
-in [freebuff-native](https://github.com/MBanucu/freebuff-native-termux):
+in [freebuff-termux-setup](https://github.com/MBanucu/freebuff-native-termux):
 
 - `AutoUpdateMode` must be present even when it is `None`.
 - The summary is not allowed inside the YAML: it belongs in
   `metadata/<appid>/en-US/summary.txt`.
 - Gradle output discovery looks under `<subdir>/build/outputs/apk`, which a
   multi-module AGP project never writes to, so `output:` names `app/build/...`.
-- `commit:` must be a tag that exists and builds. Ours is `android-v0.1.0`; check
-  with `git ls-remote --tags` before submitting.
+- `Builds.commit` must be a full commit hash that exists and builds.
+  `tools/check-fdroid-commit.sh` checks that it is reachable from `origin/main`;
+  run it before submitting.
 
 ## Keeping `Builds.commit` reachable from `main` (issue #71)
 
@@ -151,8 +152,9 @@ changes move `main`.
 ## Before clicking submit
 
 - `versionName`/`versionCode` in `android/gradle/libs.versions.toml` must equal the
-  `Builds` entry, and `android/fastlane/metadata/android/en-US/changelogs/2.txt`
-  must exist for that `versionCode`. (`2` is the current release.)
+  `Builds` entry, and
+  `android/fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` must
+  exist for the current `versionCode`.
 - `bash test/fdroid-metadata-test.sh` checks the fields that can be checked
   without fdroidserver: app id agreement, version parity, tag existence, summary
   presence and length limits, app-name parity between `AutoName`, `app_name` and
