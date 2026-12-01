@@ -94,6 +94,14 @@ else
     pass "ui-only lists no install-dependent test"
 fi
 
+# The workflow used to repeat the phase counts as literals; one went stale and
+# failed a green instrumentation run. The counts belong in android-e2e.sh only.
+if grep -qE 'OK \([0-9]+ tests?\)' "$root/.github/workflows/emulator-ui.yml"; then
+    fail "emulator-ui.yml hardcodes a phase test count; let android-e2e.sh own it"
+else
+    pass "emulator-ui.yml does not hardcode phase test counts"
+fi
+
 if bash "$root/test/android-e2e.sh" --list >"$tmp/full.txt" 2>&1; then
     pass "full --list succeeds without a device"
 else

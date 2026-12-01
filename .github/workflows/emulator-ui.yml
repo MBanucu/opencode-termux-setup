@@ -186,9 +186,15 @@ jobs:
               echo "::error::$file is missing: that phase did not run"; exit 1;
             }
           done
-          grep -qF 'OK (3 tests)' "$dir/setup-ui.log"
-          grep -qF 'OK (22 tests)' "$dir/terminal.log"
-          grep -qF 'OK (1 test)' "$dir/denial.log"
+          # The exact counts live in test/android-e2e.sh next to the group
+          # lists, and that script fails a phase whose count differs. Do not
+          # repeat the numbers here: a hardcoded copy goes stale whenever a
+          # test moves between groups.
+          for file in setup-ui.log terminal.log denial.log; do
+            grep -qE '^OK \([0-9]+ tests?\)$' "$dir/$file" || {
+              echo "::error::$file has no successful test summary"; exit 1;
+            }
+          done
           if [ -e "$dir/install.log" ]; then
             echo "::error::the install phase ran in the ui-only job"; exit 1
           fi
