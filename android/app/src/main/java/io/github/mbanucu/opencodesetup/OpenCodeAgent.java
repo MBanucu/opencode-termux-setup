@@ -32,17 +32,20 @@ public final class OpenCodeAgent implements SetupAgent {
      * Read-only, and safe when the binary exists but cannot answer: it emits the
      * framework's line-oriented status either way and never prints anything the
      * agent did not write itself.
+     *
+     * <p>No {@code $} or double quotes: {@code TermuxCommands} embeds the
+     * command in a double-quoted {@code script -c} argument, where both would be
+     * interpreted by the wrapping shell before the command runs.
      */
     static final String CHECK =
             "if command -v opencode >/dev/null 2>&1; then "
-                    + "version=$(opencode --version 2>/dev/null | head -n 1) || true; "
-                    + "if [ -n \"$version\" ]; then "
-                    + "printf 'SETUP_INSTALLED=true\\n"
-                    + "SETUP_VERSION=%s\\n"
-                    + "SETUP_PACKAGE=installed\\n' \"$version\"; "
+                    + "if opencode --version >/dev/null 2>&1; then "
+                    + "printf 'SETUP_INSTALLED=true\\nSETUP_PACKAGE=installed\\n'; "
+                    + "opencode --version 2>/dev/null | head -n 1 "
+                    + "| sed 's/^/SETUP_VERSION=/' || true; "
                     + "else "
                     + "printf 'SETUP_INSTALLED=false\\n"
-                    + "SETUP_ERROR=opencode is installed but did not report a version\\n'; "
+                    + "SETUP_ERROR=opencode is installed but --version failed\\n'; "
                     + "fi; "
                     + "else "
                     + "printf 'SETUP_INSTALLED=false\\n"
