@@ -80,6 +80,10 @@ dependencies {
     // is only linked into the APK, never loaded from the network.
     implementation(libs.android.accessible.terminal)
 
+    // The shared setup contract.  The flow and screens stay local until the
+    // framework publishes them; this app only supplies the opencode recipe.
+    implementation(libs.termux.setup.framework)
+
     // Device-free formatting test for the text written to last-result.txt.
     testImplementation(libs.junit)
 
