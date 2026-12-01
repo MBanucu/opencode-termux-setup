@@ -51,8 +51,8 @@ from pathlib import Path
 
 #: The screenstream release this suite records with. The APK file is pinned by
 #: SHA-256, like every other downloaded artifact in this repository.
-VERSION = "0.5.1"
-SHA256 = "93839572e162f6081d6440333793b26576bb2f513bf45bc338583fd4c3efddba"
+VERSION = "0.6.2"
+SHA256 = "7e579d9e6e14ba20e5ab898544121322529c95bf87b9eb1f74a2e9064e10f3f7"
 
 #: One logcat line from TestMilestones.mark() or TestMilestones.busy().
 #: ``clock`` and ``via`` are optional so a log written before the fallback

@@ -27,4 +27,4 @@
 # git-ignored.
 adb-harness[mdns]==0.2.3
 test-timings==0.2.0
-screenstream-client==0.5.1
+screenstream-client==0.6.2

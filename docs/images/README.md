@@ -34,7 +34,7 @@ terminal.
 
 ```console
 $ opencode                          # Termux, native aarch64
-$ capture start --dir run --ui      # screenstream 0.5.1
+$ capture start --dir run --ui      # screenstream 0.6.2
 $ capture event opencode:answer
 $ capture stop --dir run
 $ capture frames --dir run --event opencode:answer --out frames
