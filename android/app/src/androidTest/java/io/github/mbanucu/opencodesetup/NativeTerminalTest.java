@@ -295,7 +295,7 @@ public final class NativeTerminalTest {
                     .putExtra("terminal_label", "Native resize")
                     .putExtra("terminal_description", "")
                     .putExtra("terminal_title", "Native resize probe"));
-            before = awaitSize(-1);
+            before = awaitSteadySize();
         }
         assertNotNull("the command reports the size of its own terminal", before);
 
@@ -387,6 +387,23 @@ public final class NativeTerminalTest {
     }
 
     /**
+     * The size the command settled on: the newest of two lines in a row that
+     * agree. The page sends the command as soon as the native view reports a
+     * grid, then re-fits that grid once layout finishes, so the first line can
+     * name a size the window no longer has.
+     */
+    private int[] awaitSteadySize() throws Exception {
+        FileWatcher.await(screen, () -> sameSize(lastTwoSizes()), AWAIT);
+        int[][] sizes = lastTwoSizes();
+        return sameSize(sizes) ? sizes[1] : null;
+    }
+
+    /** Whether the two newest size lines agree. */
+    private static boolean sameSize(int[][] sizes) {
+        return sizes != null && sizes[0][0] == sizes[1][0] && sizes[0][1] == sizes[1][1];
+    }
+
+    /**
      * The last size line the command printed, waiting for the one with
      * {@code rows} rows - or for any line when {@code rows} is negative.
      */
@@ -417,6 +434,25 @@ public final class NativeTerminalTest {
                     Integer.parseInt(size.group(2))};
         }
         return last;
+    }
+
+    /** The newest two {@code rows cols} lines, oldest first, or null. */
+    private int[][] lastTwoSizes() {
+        String text;
+        try {
+            text = readAll(screen);
+        } catch (IOException unreadable) {
+            return null;
+        }
+        Matcher size = SIZE.matcher(text);
+        int[] previous = null;
+        int[] last = null;
+        while (size.find()) {
+            previous = last;
+            last = new int[] {Integer.parseInt(size.group(1)),
+                    Integer.parseInt(size.group(2))};
+        }
+        return previous == null || last == null ? null : new int[][] {previous, last};
     }
 
     private String readAll(File file) throws IOException {
