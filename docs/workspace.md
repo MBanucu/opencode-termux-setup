@@ -119,14 +119,15 @@ in [`docs/termux-build.md`](termux-build.md#why-the-runner-runs-under-proot) and
    `opencode-termux-setup-debug-apk` artifact only then. Do not build a release
    APK locally.
 4. **Re-sign.** CI signs with a throwaway debug key. Run `tools/release-sign.sh`
-   with the project keystore; it first requires completed successful `android`
-   and `e2e-arm64` runs for the tag's commit, then strips `META-INF/*`, signs,
-   verifies the signer SHA-256 against the project fingerprint and records the
-   APK SHA-256. The keystore stays outside the checkout. `--skip-gate` is only
-   an emergency bypass and must be recorded in the release notes. See
+   with the project keystore; it first requires the latest `android` and
+   `e2e-arm64` runs for the tag's commit to be green (the latest `android-v` run
+   too when that tag has one), then strips `META-INF/*`, signs, verifies the
+   signer SHA-256 against the project fingerprint and records the APK SHA-256.
+   The keystore stays outside the checkout. `--skip-gate` is only an emergency
+   bypass and must be recorded in the release notes. See
    [`docs/release.md`](release.md).
 5. **Publish.** The script prints the `gh release create vX.Y.Z` command only
-   after both runs are green. Create the release with the signed APK, its
+   after the latest runs are green. Create the release with the signed APK, its
    SHA-256 and the release notes; link the e2e run and name the tested tag and
    commit. The tag alone does not publish an APK: the release does. If the e2e
    is red, do not create the release; fix on `main` and cut a new tag. Never

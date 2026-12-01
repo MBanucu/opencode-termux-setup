@@ -8,8 +8,8 @@ wrong.
 
 Publication is gated by the tag: pushing `vX.Y.Z` starts both the `android`
 build and the full aarch64 e2e run for that exact tree, and the release must not
-be created until both are green. The tag can exist before the release; the APK
-becomes public only when the release is created.
+be created until the latest run of both is green. The tag can exist before the
+release; the APK becomes public only when the release is created.
 
 ## Before you start
 
@@ -60,8 +60,9 @@ new commit and use a new version.
 
 The tag push starts two workflows for the new tag: `android.yml`, which uploads
 the release APK, and `e2e-arm64.yml`, which runs `full e2e (arm64)` on the
-phone. Both must be green before anything is downloaded or published. The
-release does not exist yet, so a queued or red e2e still blocks publication:
+phone. The latest run of both must be green before anything is downloaded or
+published. The release does not exist yet, so a queued or red e2e still blocks
+publication:
 
 ```bash
 tag=vX.Y.Z
@@ -75,12 +76,14 @@ gh run watch <run-id> --repo MBanucu/opencode-termux-setup
 
 [`tools/release-sign.sh`](../tools/release-sign.sh) enforces the same gate
 before it reads the keystore or the APK. It resolves the tag to a commit and
-refuses unless both workflows have a completed successful run for that exact
-commit; a queued, red, cancelled or missing run stops it and prints the run
-URLs and commit it checked. Both tags point at the same commit: for `android`
-the script accepts a green run on either `vX.Y.Z` or `android-vX.Y.Z`, while
-for `e2e-arm64` it only accepts the `v*` tag run. A run for `main`, a pull
-request, or another commit does not count.
+refuses unless the latest run of each workflow for that exact commit is
+completed successful. Each tag's latest run is selected by run id, not by the
+order `gh run list` prints, so a newer queued, red, cancelled or in-progress
+run fails even when an older green run exists. For `android`, the latest run
+on `vX.Y.Z` is required, and the latest run on `android-vX.Y.Z` is required too
+when that tag has runs; a missing `android-v` run is allowed. For `e2e-arm64`,
+only the latest `v*` tag run counts; the `android-v` run never does. A run for
+`main`, a pull request, or another commit does not count.
 
 The `build` job in the `android` run uploads the
 `opencode-termux-setup-debug-apk` artifact; the `reproducible` job separately
@@ -129,9 +132,11 @@ tools/release-sign.sh \
 
 The script:
 
-- requires completed successful runs of `android.yml` and `e2e-arm64.yml` for
-  the tag's commit before it reads the keystore or the APK; otherwise it prints
-  the blocking run URLs and commit and exits;
+- requires the latest `android.yml` run on `vX.Y.Z` (and on `android-vX.Y.Z`
+  when that tag has runs) and the latest `e2e-arm64.yml` run on `vX.Y.Z` to be
+  completed successful before it reads the keystore or the APK; a newer red,
+  queued, cancelled or in-progress run fails even when an older green run
+  exists, and a missing required run fails;
 - refuses missing inputs and refuses a keystore or password file inside this
   checkout;
 - copies the APK to a temporary directory, strips `META-INF/*`, signs it with
@@ -158,9 +163,10 @@ do not upload it and do not "fix" the expected fingerprint.
 Create the release only after the `full e2e (arm64)` run for the tag is green.
 The tag is already public; creating the release is what publishes the APK, so
 this is where the pre-publication gate is enforced. `release-sign.sh` prints
-the command only after both runs are green; if it refused, do not publish by
-hand. If you used `--skip-gate` in an emergency, stop here and re-check both
-runs before creating the release. If the release does not exist:
+the command only after the latest run of both workflows is green; if it
+refused, do not publish by hand. If you used `--skip-gate` in an emergency,
+stop here and re-check the latest runs before creating the release. If the
+release does not exist:
 
 ```bash
 gh release create vX.Y.Z \
@@ -236,15 +242,17 @@ project fingerprint.
 ## If something goes wrong
 
 - **Red e2e:** do not create the release. `release-sign.sh` refuses and prints
-  the red run URL. Fix the tree on `main`, push a new version tag and wait for
-  its runs; never move the tag or publish the failed tree.
+  the latest red run URL. Fix the tree on `main`, push a new version tag and
+  wait for its runs; never move the tag or publish the failed tree.
 - **Queued e2e:** the phone runner is offline. `release-sign.sh` refuses and
-  prints the queued run URL; wait for the runner and do not create the release.
-- **Gate refusal:** the script names the commit and every blocking run. Re-run
-  both workflows for that tag and continue only when both are green. A missing
-  run usually means a tag was not pushed, the wrong repository or ref was
-  queried, or the run belongs to `main` or a pull request; those never satisfy
-  the gate.
+  prints the latest queued run URL; wait for the runner and do not create the
+  release.
+- **Gate refusal:** the script names the commit and the latest blocking run.
+  Re-run both workflows for that tag and continue only when the latest run of
+  each is green. A missing required run usually means a tag was not pushed, the
+  wrong repository or ref was queried, or the run belongs to `main` or a pull
+  request; those never satisfy the gate. A missing `android-v` run is allowed
+  when the `v` run is green.
 - **Emergency bypass:** `--skip-gate` is only for a real emergency, such as
   GitHub being unable to report runs while the release cannot wait. Re-check
   the runs by hand, then record the bypass and the tested tag/commit in the

@@ -127,8 +127,8 @@ while [ $# -gt 0 ]; do
 done
 printf '%s\n' "$workflow" >> "${GH_CALL_LOG:?}"
 case "$workflow" in
-    android.yml) cat "${GH_FIXTURES:?}/android.tsv" ;;
-    e2e-arm64.yml) cat "${GH_FIXTURES:?}/e2e.tsv" ;;
+    android.yml) cat "${GH_FIXTURES:?}/android.runs" ;;
+    e2e-arm64.yml) cat "${GH_FIXTURES:?}/e2e.runs" ;;
     *)
         printf 'fake gh: unexpected workflow: %s\n' "$workflow" >&2
         exit 2
@@ -188,23 +188,25 @@ new_fixtures() {
     fixtures=$tmp/fixtures-$name
     rm -rf "$fixtures"
     mkdir -p "$fixtures"
-    : > "$fixtures/android.tsv"
-    : > "$fixtures/e2e.tsv"
+    : > "$fixtures/android.runs"
+    : > "$fixtures/e2e.runs"
     : > "$fixtures/calls.log"
 }
 
 add_run() {
     local file=$1 id=$2 branch=$3 sha=$4 event=$5 status=$6 conclusion=$7 url=$8
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' \
         "$id" "$branch" "$sha" "$event" "$status" "$conclusion" "$url" \
-        >> "$fixtures/$file.tsv"
+        >> "$fixtures/$file.runs"
 }
 
-# A successful run on the android-v tag is enough for android; e2e must use the
-# v* tag, even when an android-v run for the same commit is also present.
+# Both tags are green. The newer android run on v is selected by databaseId,
+# not by the order the fake gh prints. e2e only looks at the v* tag.
 new_fixtures green
-add_run android 101 v0.0.0 "$gate_commit" push completed failure \
+add_run android 101 v0.0.0 "$gate_commit" push completed success \
     https://github.com/example/repo/actions/runs/101
+add_run android 103 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/103
 add_run android 102 android-v0.0.0 "$gate_commit" push completed success \
     https://github.com/example/repo/actions/runs/102
 add_run e2e 202 android-v0.0.0 "$gate_commit" push completed success \
@@ -213,10 +215,16 @@ add_run e2e 201 v0.0.0 "$gate_commit" push completed success \
     https://github.com/example/repo/actions/runs/201
 run_sign
 expect_status 1 "green gate continues to the APK check"
-expect_contains "gate: android run 102" "android accepts the android-v tag run"
-expect_contains "gate: e2e-arm64 run 201" "e2e prefers the v* tag run"
-expect_not_contains "gate: e2e-arm64 run 202" "e2e does not select the android-v run"
-expect_contains "gate: android and e2e-arm64 are green" "both gates are reported green"
+expect_contains "gate: android latest run 103 on v0.0.0 is green" \
+    "android selects the newest green v run"
+expect_contains "gate: android latest run 102 on android-v0.0.0 is green" \
+    "android checks the android-v tag run too"
+expect_contains "gate: e2e-arm64 latest run 201 on v0.0.0 is green" \
+    "e2e selects the v* tag run"
+expect_not_contains "gate: e2e-arm64 latest run 202" \
+    "e2e does not select the android-v run"
+expect_contains "gate: latest android and e2e-arm64 runs are green" \
+    "both gates are reported green"
 expect_contains "APK not found" "only the missing test APK stops the green path"
 
 new_fixtures red
@@ -256,9 +264,89 @@ add_run android 501 v0.0.0 "$gate_commit" push completed success \
     https://github.com/example/repo/actions/runs/501
 run_sign
 expect_status 1 "a missing e2e run fails the gate"
-expect_contains "no green e2e-arm64.yml run for v0.0.0 at commit $gate_commit" \
-    "missing gate names the workflow and commit"
-expect_contains "no runs returned for this commit" "missing gate says no run was returned"
+expect_contains "no e2e-arm64.yml run on v0.0.0 for commit $gate_commit" \
+    "missing gate names the workflow, ref and commit"
+
+# A newer red run on the v tag must override an older green run, even when the
+# fake gh prints the newer run first.
+new_fixtures newer-red-v
+add_run android 801 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/801
+add_run e2e 803 v0.0.0 "$gate_commit" push completed failure \
+    https://github.com/example/repo/actions/runs/803
+add_run e2e 802 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/802
+run_sign
+expect_status 1 "a newer red e2e run fails despite an older green run"
+expect_contains "latest e2e-arm64.yml run 803 on v0.0.0 for commit $gate_commit is not green (completed/failure)" \
+    "the latest red e2e run is named"
+expect_contains "https://github.com/example/repo/actions/runs/803" \
+    "the newer red e2e run URL is printed"
+expect_not_contains "gate: e2e-arm64 latest run 802 on v0.0.0 is green" \
+    "the older green e2e run is not accepted"
+
+# A newer queued run on the release tag must override an older green run. The
+# fake gh prints the older run first, so latest selection cannot rely on order.
+new_fixtures newer-queued-v
+add_run android 901 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/901
+add_run android 903 v0.0.0 "$gate_commit" push queued '' \
+    https://github.com/example/repo/actions/runs/903
+add_run e2e 902 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/902
+run_sign
+expect_status 1 "a newer queued android run fails despite an older green run"
+expect_contains "latest android.yml run 903 on v0.0.0 for commit $gate_commit is not green (queued)" \
+    "the latest queued android run is named"
+expect_contains "https://github.com/example/repo/actions/runs/903" \
+    "the newer queued android run URL is printed"
+
+# The release tag is green, but a newer red run on the android-v tag must still
+# fail the gate.
+new_fixtures android-v-red
+add_run android 1001 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1001
+add_run android 1003 android-v0.0.0 "$gate_commit" push completed failure \
+    https://github.com/example/repo/actions/runs/1003
+add_run android 1002 android-v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1002
+add_run e2e 1004 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1004
+run_sign
+expect_status 1 "a red android-v run fails even when the v run is green"
+expect_contains "gate: android latest run 1001 on v0.0.0 is green" \
+    "the v run itself is green"
+expect_contains "latest android.yml run 1003 on android-v0.0.0 for commit $gate_commit is not green (completed/failure)" \
+    "the latest android-v run is named"
+expect_contains "https://github.com/example/repo/actions/runs/1003" \
+    "the red android-v run URL is printed"
+
+# A tag that was never triggered (for example, paths did not change) has no
+# run; the v run alone is enough for android.
+new_fixtures android-v-missing
+add_run android 1101 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1101
+add_run e2e 1102 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1102
+run_sign
+expect_status 1 "missing android-v run continues to the APK check"
+expect_contains "gate: android has no run on android-v0.0.0; the v0.0.0 run alone is enough" \
+    "missing android-v run is allowed when v is green"
+expect_contains "gate: android latest run 1101 on v0.0.0 is green" \
+    "the v run still gates android"
+expect_contains "APK not found" "the green path still reaches the APK check"
+
+# A green android-v run cannot substitute for a missing v run: the release tag
+# itself must have a green latest run.
+new_fixtures v-missing
+add_run android 1201 android-v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1201
+add_run e2e 1202 v0.0.0 "$gate_commit" push completed success \
+    https://github.com/example/repo/actions/runs/1202
+run_sign
+expect_status 1 "a missing v run fails even when android-v is green"
+expect_contains "no android.yml run on v0.0.0 for commit $gate_commit" \
+    "missing v run is named"
 
 new_fixtures wrong-commit
 other_commit=0123456789abcdef0123456789abcdef01234567

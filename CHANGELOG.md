@@ -8,9 +8,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- `tools/release-sign.sh` now refuses to sign unless the tag's commit has
-  completed successful `android` and `e2e-arm64` workflow runs; `--skip-gate`
-  is an explicit emergency bypass (#86).
+- `tools/release-sign.sh` now refuses to sign unless the latest `android` and
+  `e2e-arm64` workflow runs for the tag's commit are completed successful;
+  a newer red or queued run is not hidden by an older green one, and
+  `--skip-gate` is an explicit emergency bypass (#86).
 - The setup app is named `opencode-termux-setup` in the launcher, F-Droid
   metadata, fastlane listing, CI artifacts and docs. The applicationId
   `io.github.mbanucu.opencodesetup` and already-published release assets are
