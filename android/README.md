@@ -164,6 +164,23 @@ debug keystore on every run, so a test APK from one run does not match an app AP
 from another, and `am instrument` refuses with `does not have a signature
 matching the target`.
 
+### Consumer matrix
+
+The framework repository builds this app on every framework pull request. Its
+`consumer matrix` job clones this repository at `main` and runs
+`assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease` and
+`testDebugUnitTest` against the framework checkout through Gradle composite
+substitution, so an API break fails there before a release. The same job checks
+that the shared `termux-setup-framework` pin agrees with the other app's, that
+`MainActivity` extends `SetupActivity`, that no local setup-flow class has
+reappeared, and that the F-Droid recipe still names this repository, uses
+`subdir: android` and has a `gradle:` build. Device verification stays here:
+the `emulator-ui` workflow and the tag-only `full e2e (arm64)` check remain the
+device authority, and the byte-identical release build is still this
+repository's. See the
+[consumer matrix](https://github.com/MBanucu/termux-setup-framework#consumer-matrix)
+in the framework README.
+
 ## From adb
 
 `AdbCommandActivity` is exported so every setup action is reachable from a
