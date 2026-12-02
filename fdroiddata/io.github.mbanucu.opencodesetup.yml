@@ -38,59 +38,50 @@ RepoType: git
 Repo: https://github.com/MBanucu/opencode-termux-setup.git
 
 Builds:
-  # fdroiddata asks for only the version being submitted and for a full commit
-  # hash rather than a tag.  This is the 0.5.1 version-bump commit on the release
-  # branch; android-v0.5.1 is created on the squash commit that carries the same
-  # tree; after the merge the commit guard reports the unreachable branch
-  # hash and a follow-up repoints this entry.
-  - versionName: 0.5.1
-    versionCode: 7
-    commit: 273ba2abba685a06c651815b59a453cfaa1ac257
-    subdir: android
-    gradle:
-      - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
-    output: app/build/outputs/apk/release/*.apk
-  # fdroiddata asks for only the version being submitted and for a full commit
-  # hash rather than a tag.  This is the 0.4.1 release commit on main, tagged
-  # android-v0.4.1; it carries the version bump and the test retarget.
-  - versionName: 0.4.1
-    versionCode: 5
-    commit: eae1c3dab9ba9aee4b3f1fc9945fbe0f96d1b7ff
-    subdir: android
-    gradle:
-      - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
-    output: app/build/outputs/apk/release/*.apk
-  - versionName: 0.4.0
-    versionCode: 4
-    commit: 227555423f9a4c4f9d18fe626b9288c506029f8e
-    subdir: android
-    gradle:
-      - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
-    output: app/build/outputs/apk/release/*.apk
-  - versionName: 0.3.0
-    versionCode: 3
-    commit: 5eb5b21a82b6cc92cf5f2be5805630d591601933
-    subdir: android
-    gradle:
-      - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
-    output: app/build/outputs/apk/release/*.apk
   - versionName: 0.2.0
     versionCode: 2
     commit: 6a655fa0a6cf668d8372f32f77b240bf9c3deeb3
     subdir: android
     gradle:
       - yes
-    prebuild:
-      - sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
     output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
+  - versionName: 0.3.0
+    versionCode: 3
+    commit: 5eb5b21a82b6cc92cf5f2be5805630d591601933
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
+  - versionName: 0.4.0
+    versionCode: 4
+    commit: 227555423f9a4c4f9d18fe626b9288c506029f8e
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
+  - versionName: 0.4.1
+    versionCode: 5
+    commit: eae1c3dab9ba9aee4b3f1fc9945fbe0f96d1b7ff
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
+  - versionName: 0.5.1
+    versionCode: 7
+    commit: 273ba2abba685a06c651815b59a453cfaa1ac257
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
 
 MaintainerNotes: |-
   Version checks are manual (`UpdateCheckMode: None`) on purpose: this repository
