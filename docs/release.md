@@ -246,8 +246,9 @@ project fingerprint.
 2. Keep `versionName`/`versionCode` in `android/gradle/libs.versions.toml`, the
    recipe, and `android/fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
    in agreement.
-3. Run the metadata check and open the fdroiddata merge request as described in
-   [`fdroiddata/README.md`](../fdroiddata/README.md):
+3. Run the metadata check. Do not open another fdroiddata merge request:
+   !60085 was closed under the maintainer's three-month maintenance policy, as
+   [`fdroiddata/README.md`](../fdroiddata/README.md) records.
 
    ```bash
    bash test/fdroid-metadata-test.sh

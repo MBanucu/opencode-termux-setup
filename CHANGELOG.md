@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
 ### Changed
 
 - The setup app now uses `termux-setup-framework` 0.3.0: Overview, Setup,
@@ -163,7 +165,8 @@ immutable, and its e2e failure is fixed here.
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.0...v0.5.1

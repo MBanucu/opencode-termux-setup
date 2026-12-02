@@ -33,17 +33,19 @@ library version it builds against. The phone tools sit beside the bottom layer:
 
 | Repository | Owns | Default | F-Droid recipe | Release cadence |
 | --- | --- | --- | --- | --- |
-| [`opencode-termux-setup`](https://github.com/MBanucu/opencode-termux-setup) | opencode installer, APT/bootstrap docs, setup app | `main` | [recipe](../fdroiddata/io.github.mbanucu.opencodesetup.yml) (submitted) | on demand: `v*` GitHub release + `android-v*` F-Droid tag; [0.5.3](https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.5.3) latest |
+| [`opencode-termux-setup`](https://github.com/MBanucu/opencode-termux-setup) | opencode installer, APT/bootstrap docs, setup app | `main` | [recipe](../fdroiddata/io.github.mbanucu.opencodesetup.yml) (MR closed) | on demand: `v*` GitHub release + `android-v*` F-Droid tag; [0.6.0](https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.6.0) latest |
 | [`freebuff-native-termux`](https://github.com/MBanucu/freebuff-native-termux) | Freebuff installer, glibc shim, `.deb`, signed APT/Pages repo, setup app | `main` | [recipe](https://github.com/MBanucu/freebuff-native-termux/blob/main/fdroiddata/io.github.mbanucu.freebuffnative.yml) (submitted) | on demand: `v*` package/APT, `android-v*` app; 1.2.0 package, 0.2.0 app |
 | [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework) | Shared `SetupAgent`/`SetupStatus` contract, preflight, `SetupFlow`, screens and Termux transport; no agent names | `main` | none (AAR) | on demand: `X.Y.Z` tags to Maven Central; 0.3.0 latest, used by this app ([#68](https://github.com/MBanucu/opencode-termux-setup/issues/68)); two-app consumer matrix in framework CI |
 | [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal) | Native accessible `TerminalView` AAR used by both setup apps | `main` | none (AAR) | on demand: bare `X.Y.Z` tags to Maven Central; 0.3.2 latest ([RELEASING.md](https://github.com/MBanucu/android-accessible-terminal/blob/main/RELEASING.md)) |
 | [`termux-adb-bridge`](https://github.com/MBanucu/termux-adb-bridge) | `termux-run-command` and `termux-result` libraries, plus the `phone-cmd` bridge | `main` | none (AAR/JAR + CLI) | on demand: `v*` tags to Maven Central; 0.1.0 current |
 | [`phone-tools`](https://github.com/MBanucu/phone-tools) and [`termux-actions-runner`](https://github.com/MBanucu/termux-actions-runner) | Phone tooling: `phone-state`/`wake`/`unlock`/`prepare`/`reboot`, and the self-hosted runner install | `main` | none (PyPI/Nix) | `phone-tools` on demand, `v*` to PyPI; 0.1.x current. Runner follows `main` |
 
-F-Droid: both app recipes are submitted and under review —
-opencode [!60085](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60085)
-and freebuff [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082).
-The opencode RFP
+F-Droid: freebuff's app recipe is submitted and under review —
+[!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082).
+opencode's metadata request
+([!60085](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60085)) was
+closed by the maintainer under the three-month maintenance policy and is not
+being resubmitted. The opencode RFP
 ([#4830](https://gitlab.com/fdroid/rfp/-/work_items/4830)) and the freebuff
 RFP ([#4922](https://gitlab.com/fdroid/rfp/-/issues/4922)) are open.
 The `fdroid commit guard` workflow checks that every `Builds.commit` stays
@@ -136,11 +138,12 @@ in [`docs/termux-build.md`](termux-build.md#why-the-runner-runs-under-proot) and
 6. **F-Droid follow-up.** After the squash merge, point `Builds.commit` in
    [`fdroiddata/io.github.mbanucu.opencodesetup.yml`](../fdroiddata/io.github.mbanucu.opencodesetup.yml)
    at the commit reachable from `origin/main`, bump
-   `CurrentVersion`/`CurrentVersionCode`, and resubmit the metadata (see the
-   F-Droid note above). [`fdroiddata/README.md`](../fdroiddata/README.md) has
-   the submission text. Run `tools/check-fdroid-commit.sh` after the merge; the
-   `fdroid commit guard` workflow fails and prints a validated fix when
-   `Builds.commit` is not reachable from `main`.
+   `CurrentVersion`/`CurrentVersionCode`, and keep the metadata current without
+   resubmitting it while the three-month maintenance policy applies.
+   [`fdroiddata/README.md`](../fdroiddata/README.md) has the history. Run
+   `tools/check-fdroid-commit.sh` after the merge; the `fdroid commit guard`
+   workflow fails and prints a validated fix when `Builds.commit` is not
+   reachable from `main`.
 7. **Verify.** Re-check `apksigner verify`, the downloaded asset's SHA-256, an
    in-place upgrade on the phone, and F-Droid's build once the merge request
    lands. The reproducibility check is in
