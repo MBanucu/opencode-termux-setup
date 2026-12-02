@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-02
+
+### Fixed
+
+- The uninstall UI test scrolls the rebuilt page to its end before clicking
+  **Cancel**, so the button is reachable on tall arm64 screens instead of
+  being treated as already visible just below the fold (#116). This is a
+  test-only change; app behaviour is unchanged.
+
+0.5.2 supersedes the tagged-but-unpublished 0.5.1: the 0.5.1 tags stay
+immutable, and its arm64 e2e failure is fixed here.
+
 ## [0.5.1] - 2026-12-02
 
 ### Fixed
@@ -128,7 +140,8 @@ immutable, and its e2e failure is fixed here.
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...v0.4.1
