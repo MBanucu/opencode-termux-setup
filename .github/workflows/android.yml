@@ -67,8 +67,11 @@ jobs:
       - name: F-Droid metadata test
         env:
           # A version-bump PR names the tag that the release will create.  Warn
-          # there; stay strict on main, tag pushes and manual dispatch.
+          # there; stay strict on main.
           ALLOW_MISSING_TAG: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          # A release branch is ahead of the recipe until the tag exists and the
+          # post-tag recipe update lands. Main keeps the strict parity check.
+          ALLOW_PENDING_RELEASE: ${{ github.ref != 'refs/heads/main' && '1' || '0' }}
         run: |
           pip install --quiet pyyaml
           bash test/fdroid-metadata-test.sh

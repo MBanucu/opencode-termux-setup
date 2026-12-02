@@ -6,7 +6,8 @@
 #
 #   bash test/fdroid-metadata-test.sh
 #   ALLOW_MISSING_TAG=1 bash test/fdroid-metadata-test.sh
-#   bash test/fdroid-metadata-test.sh --allow-missing-tag
+#   ALLOW_PENDING_RELEASE=1 bash test/fdroid-metadata-test.sh
+#   bash test/fdroid-metadata-test.sh --allow-missing-tag --allow-pending-release
 #
 # `Builds.commit` may name an `android-v*` tag that is created only when the
 # release is tagged.  A version-bump pull request is therefore correct while
@@ -14,6 +15,11 @@
 # turns a missing tag into a printed warning; the default is the strict
 # post-merge behaviour, where a missing tag fails the run.  Other missing
 # commits and every other check stay failures in both modes.
+#
+# A release branch also carries a newer `appVersionName`/`appVersionCode` than
+# the recipe until the tag exists and the post-tag recipe update lands.
+# `ALLOW_PENDING_RELEASE=1` (or `--allow-pending-release`) turns only that
+# newer-version lag into a warning; `main` stays strict.
 #
 set -uo pipefail
 
@@ -26,12 +32,14 @@ fastlane="$root/android/fastlane/metadata/android/en-US"
 failures=0
 warnings=0
 allow_missing_tag=${ALLOW_MISSING_TAG:-0}
+allow_pending_release=${ALLOW_PENDING_RELEASE:-0}
 
 for arg in "$@"; do
     case "$arg" in
         --allow-missing-tag) allow_missing_tag=1 ;;
+        --allow-pending-release) allow_pending_release=1 ;;
         -h | --help)
-            sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -89,18 +97,30 @@ build_name=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionName: \(.*\)/\1/p' "$yml
 build_code=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionCode: \(.*\)/\1/p' "$yml" | head -1)
 current_name=$(sed -n 's/^CurrentVersion: \(.*\)/\1/p' "$yml" | head -1)
 current_code=$(sed -n 's/^CurrentVersionCode: \(.*\)/\1/p' "$yml" | head -1)
+version_is_pending=0
+case "$code:$build_code" in
+    *[!0-9:]* | :* | *:) ;;
+    *) [ "$code" -gt "$build_code" ] && version_is_pending=1 ;;
+esac
+pending_or_fail() {
+    if [ "$allow_pending_release" = 1 ] && [ "$version_is_pending" = 1 ]; then
+        warn "$1 (pending release; the recipe follows after the tag)"
+    else
+        fail "$1"
+    fi
+}
 [ -n "$name" ] && [ "$build_name" = "$name" ] &&
     pass "Builds.versionName == $name" ||
-    fail "Builds.versionName '$build_name' != catalog '$name'"
+    pending_or_fail "Builds.versionName '$build_name' != catalog '$name'"
 [ -n "$code" ] && [ "$build_code" = "$code" ] &&
     pass "Builds.versionCode == $code" ||
-    fail "Builds.versionCode '$build_code' != catalog '$code'"
+    pending_or_fail "Builds.versionCode '$build_code' != catalog '$code'"
 [ "$current_name" = "$name" ] &&
     pass "CurrentVersion == $name" ||
-    fail "CurrentVersion '$current_name' != '$name'"
+    pending_or_fail "CurrentVersion '$current_name' != '$name'"
 [ "$current_code" = "$code" ] &&
     pass "CurrentVersionCode == $code" ||
-    fail "CurrentVersionCode '$current_code' != '$code'"
+    pending_or_fail "CurrentVersionCode '$current_code' != '$code'"
 
 echo "release commit"
 # fdroiddata wants the full hash here, not a tag, so accept either and check the
