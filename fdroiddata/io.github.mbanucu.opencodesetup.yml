@@ -74,9 +74,9 @@ Builds:
     output: app/build/outputs/apk/release/*.apk
     prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
 
-  - versionName: 0.5.2
-    versionCode: 8
-    commit: 7a0ca12f79dc0aad2279826999223e41f3e13d53
+  - versionName: 0.5.3
+    versionCode: 9
+    commit: ad42ab9c4a9134a6c110707fd9304d7c6d0d74b6
     subdir: android
     gradle:
       - yes
@@ -102,5 +102,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.5.2
-CurrentVersionCode: 8
+CurrentVersion: 0.5.3
+CurrentVersionCode: 9
