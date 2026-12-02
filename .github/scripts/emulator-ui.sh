@@ -145,6 +145,11 @@ fi
 # The wall-clock bound runs on the host around the whole adb call on purpose:
 # coreutils is what this command installs, so timeout(1) does not exist inside
 # Termux yet. A hang fails here with exit 4 instead of reaching the step cap.
+#
+# A mirror can also answer while it is syncing (`unexpected size ... Mirror sync
+# in progress?`). That is transient, so the install itself gets three tries
+# inside this one bound: the retries share the wall clock instead of multiplying
+# it. /system/bin/sleep is available before coreutils is installed.
 e2e_phase "install Termux packages: util-linux coreutils (timeout ${PKG_INSTALL_TIMEOUT}s)"
 e2e_run_bounded "$PKG_INSTALL_TIMEOUT" "Termux package install" \
   adb shell "run-as com.termux env \
@@ -152,7 +157,21 @@ e2e_run_bounded "$PKG_INSTALL_TIMEOUT" "Termux package install" \
   PREFIX=/data/data/com.termux/files/usr \
   PATH=/data/data/com.termux/files/usr/bin:/system/bin \
   DEBIAN_FRONTEND=noninteractive \
-  bash -lc 'pkg update -y && pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confnew util-linux coreutils < /dev/null'"
+  bash -lc '
+    attempt=1
+    while :; do
+      if pkg update -y && pkg install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confnew util-linux coreutils < /dev/null; then
+        exit 0
+      fi
+      if [ \"\$attempt\" -ge 3 ]; then
+        echo \"Termux package install failed after 3 attempts\" >&2
+        exit 1
+      fi
+      echo \"Termux package install attempt \$attempt failed; retrying in 20s\" >&2
+      /system/bin/sleep 20
+      attempt=\$((attempt + 1))
+    done
+  '"
 
 if adb shell run-as com.termux test -e files/usr/bin/opencode; then
   echo "::error::opencode is installed; the ui-only job must not depend on it"
