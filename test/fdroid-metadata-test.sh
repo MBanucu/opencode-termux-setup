@@ -84,9 +84,11 @@ grep -q 'libs.versions.appVersionName' "$gradle" &&
 grep -q 'libs.versions.appVersionCode' "$gradle" &&
     pass "the app reads versionCode from the catalog" ||
     fail "app/build.gradle.kts does not use libs.versions.appVersionCode"
-# The first key of a Builds entry carries the YAML list dash: "- versionName:".
-build_name=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionName: \(.*\)/\1/p' "$yml" | head -1)
-build_code=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionCode: \(.*\)/\1/p' "$yml" | head -1)
+# fdroid rewritemeta sorts Builds oldest-first, so the release being submitted
+# is the last entry.  The first key of an entry carries the YAML list dash:
+# "- versionName:".
+build_name=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionName: \(.*\)/\1/p' "$yml" | tail -1)
+build_code=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *-* *versionCode: \(.*\)/\1/p' "$yml" | tail -1)
 current_name=$(sed -n 's/^CurrentVersion: \(.*\)/\1/p' "$yml" | head -1)
 current_code=$(sed -n 's/^CurrentVersionCode: \(.*\)/\1/p' "$yml" | head -1)
 [ -n "$name" ] && [ "$build_name" = "$name" ] &&
@@ -105,7 +107,8 @@ current_code=$(sed -n 's/^CurrentVersionCode: \(.*\)/\1/p' "$yml" | head -1)
 echo "release commit"
 # fdroiddata wants the full hash here, not a tag, so accept either and check the
 # one that is present: a hash must resolve in this repository, a tag must exist.
-commit_ref=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *commit: \(.*\)/\1/p' "$yml" | head -1)
+# Builds are oldest-first, so the last commit belongs to the release under test.
+commit_ref=$(sed -n '/^Builds:/,/^[A-Z]/s/^ *commit: \(.*\)/\1/p' "$yml" | tail -1)
 if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
     case "$commit_ref" in
         android-v*)
