@@ -4,9 +4,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.widget.TextView;
+
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.UiScrollable;
+import androidx.test.uiautomator.UiSelector;
 import androidx.test.uiautomator.Until;
 
 import org.junit.FixMethodOrder;
@@ -20,17 +24,18 @@ import java.util.regex.Pattern;
  * The UI group of the setup flow: the shared screens that need neither opencode
  * nor the installer.
  *
- * <p>These three cases read the shared home, open the install consent and
- * cancel it, and read the uninstall choices without running anything. They need
- * Termux installed (the preflight's package-visibility query and the "no Termux
- * window was opened" assertions) but never download or run opencode, so a
- * hosted API 35 x86_64 emulator can run them. That is the subset
+ * <p>These cases read Overview and the shared pages, open the install consent
+ * and cancel it, read the uninstall choices without running anything, and use
+ * the hamburger menu and the app's host shortcuts. They need Termux installed
+ * (the preflight's package-visibility query and the "no Termux window was
+ * opened" assertions) but never download or run opencode, so a hosted API 35
+ * x86_64 emulator can run them. That is the subset
  * {@code .github/workflows/emulator-ui.yml} runs as the {@code ui-only} check.
  *
- * <p>The home, consent, result and uninstall screens belong to
- * {@code termux-setup-framework}; this app supplies the opencode recipe and the
- * two extra home actions. The assertions therefore use the framework's text and
- * ids where the wording is shared, and the app's own labels for its actions.
+ * <p>The pages belong to {@code termux-setup-framework}; this app supplies the
+ * opencode recipe and the two host actions. The assertions therefore use the
+ * framework's text and ids where the wording is shared, and the app's own
+ * labels and content descriptions for its actions.
  *
  * <p>{@code test/android-e2e.sh --ui-only} runs this class, the pty group and
  * {@link PermissionDeniedTest}; the real install group is
@@ -41,35 +46,44 @@ import java.util.regex.Pattern;
 public final class SetupFlowUiTest extends SetupFlowTestBase {
 
     @Test
-    public void aSharedHomeOffersTheFrameworkAndOpencodeActions() throws Exception {
-        // The page is a ScrollView, and its actions are only published once
-        // they are in view. Read them in page order so every reveal scrolls
-        // forward: the app inserts its two buttons after "Check setup", before
-        // the framework's "Uninstall".
-        revealMatches(INSTALL_ACTION.pattern());
-        assertNotNull("install",
-                device.wait(Until.findObject(By.text(INSTALL_ACTION)), SHORT));
-        reveal("Check setup");
-        assertNotNull("check",
-                device.wait(Until.findObject(By.text("Check setup")), SHORT));
+    public void aOverviewOffersTheFrameworkAndHostActions() throws Exception {
+        // Overview opens at the top, with the readiness summary first.
+        assertTrue("Overview shows the readiness summary",
+                device.hasObject(By.text(READINESS_MARKER)));
 
-        reveal("Open opencode");
-        assertNotNull("open opencode",
-                device.wait(Until.findObject(By.text("Open opencode")), SHORT));
-        reveal("Open Termux");
-        assertNotNull("open Termux",
-                device.wait(Until.findObject(By.text("Open Termux")), SHORT));
-        reveal("Uninstall");
-        assertNotNull("uninstall",
-                device.wait(Until.findObject(By.text("Uninstall")), SHORT));
-        milestone("home");
+        // The page has one framework primary action. A fresh flow has no status
+        // yet, so it is Install; after a check on an installed device it can be
+        // Check. Both are the framework's, and Setup (below) is where the
+        // maintenance actions always live.
+        revealMatches("^(Install|Reinstall) opencode$|^Check setup$");
+        assertNotNull("the framework primary action",
+                device.wait(Until.findObject(By.text(Pattern.compile(
+                        "^(Install|Reinstall) opencode$|^Check setup$"))), SHORT));
+
+        // The app's host shortcuts follow the primary action. Match them by
+        // their content descriptions so the framework's own labels cannot be
+        // confused with them, and require the visible label as well.
+        revealDesc(OPEN_OPENCODE_DESCRIPTION);
+        UiObject2 openOpencode = device.wait(Until.findObject(
+                By.text(OPEN_OPENCODE).desc(OPEN_OPENCODE_DESCRIPTION)), SHORT);
+        assertNotNull("Overview offers the app's opencode shortcut", openOpencode);
+
+        revealDesc(OPEN_TERMUX_DESCRIPTION);
+        UiObject2 openTermux = device.wait(Until.findObject(
+                By.text(OPEN_TERMUX).desc(OPEN_TERMUX_DESCRIPTION)), SHORT);
+        assertNotNull("Overview offers the app's Termux shortcut", openTermux);
+
+        milestone("overview-host-actions");
     }
 
     @Test
     public void bInstallConsentStatesTheDownloadAndTheSources() throws Exception {
+        // Install/reinstall is a maintenance action: it is always on Setup,
+        // whether or not opencode is currently present.
+        openPage(SETUP);
         revealMatches(INSTALL_ACTION.pattern());
         UiObject2 install = device.wait(Until.findObject(By.text(INSTALL_ACTION)), SHORT);
-        assertNotNull("the home page offers the install action", install);
+        assertNotNull("the Setup page offers the install action", install);
         install.click();
 
         assertTrue("the consent page opens",
@@ -102,8 +116,8 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
                 Until.findObject(By.text(Pattern.compile("(?i)^cancel$"))), SHORT);
         assertNotNull("the consent offers a cancel action", cancel);
         cancel.click();
-        assertTrue("cancel returns to the shared home",
-                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
+        assertTrue("cancel returns to the page the consent was opened from",
+                device.wait(Until.hasObject(By.text(SETUP)), SHORT));
         assertTrue("no Termux window was opened by cancelling",
                 !device.hasObject(By.pkg(TERMUX)));
     }
@@ -112,13 +126,15 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
      * The uninstall page offers both outcomes and shows the command for each.
      *
      * <p>Nothing runs here: this is the page doing its job, including the fact
-     * that the safe choice is the one already selected.
+     * that the safe choice is the one already selected. Uninstall is a
+     * maintenance action, so it is reached from Setup.
      */
     @Test
     public void cUninstallChoosesBetweenKeepingAndDeleting() throws Exception {
+        openPage(SETUP);
         reveal("Uninstall");
         UiObject2 uninstall = device.wait(Until.findObject(By.text("Uninstall")), SHORT);
-        assertNotNull("the home page offers uninstall", uninstall);
+        assertNotNull("the Setup page offers uninstall", uninstall);
         uninstall.click();
         assertTrue("the uninstall page opens",
                 device.wait(Until.hasObject(By.text("Remove opencode")), SHORT));
@@ -171,9 +187,78 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
 
         revealAtEnd("Cancel");
         click("Cancel");
-        assertTrue("cancel returns to the shared home",
-                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
+        assertTrue("cancel returns to the Setup page",
+                device.wait(Until.hasObject(By.text(SETUP)), SHORT));
+        assertFalse("the uninstall page is gone",
+                device.hasObject(By.text("Remove opencode")));
         assertTrue("reading the page sends nothing", !device.hasObject(By.pkg(TERMUX)));
+    }
+
+    /**
+     * The app's shortcuts are Overview content and menu rows, not controls on
+     * the maintenance, help or about pages.
+     */
+    @Test
+    public void dHostActionsStayOnOverviewAndInTheMenu() throws Exception {
+        for (String page : new String[] {SETUP, TOOLS, HELP, ABOUT}) {
+            openPage(page);
+            assertNoHostActions(page);
+            scrollToEnd();
+            assertNoHostActions(page);
+        }
+        milestone("host-actions-scope");
+    }
+
+    /**
+     * The menu groups the same two shortcuts under "App actions", and a row
+     * runs the action the same way the Overview button does.
+     */
+    @Test
+    public void eMenuListsTheAppActionsAndOpensTermux() throws Exception {
+        openMenu();
+        assertTrue("the menu groups the host shortcuts under App actions",
+                device.wait(Until.hasObject(By.text(APP_ACTIONS)), SHORT));
+
+        UiObject2 openOpencode = device.wait(Until.findObject(
+                By.text(OPEN_OPENCODE).desc(OPEN_OPENCODE_DESCRIPTION)
+                        .clazz(TextView.class)), SHORT);
+        assertNotNull("the menu repeats Open opencode", openOpencode);
+
+        UiObject2 openTermux = device.wait(Until.findObject(
+                By.text(OPEN_TERMUX).desc(OPEN_TERMUX_DESCRIPTION)
+                        .clazz(TextView.class)), SHORT);
+        assertNotNull("the menu repeats Open Termux", openTermux);
+
+        openTermux.click();
+        assertTrue("the menu shortcut brings Termux forward",
+                device.wait(Until.hasObject(By.pkg(TERMUX)), 15_000));
+        milestone("menu-app-actions");
+    }
+
+    /** Fails if either host action is rendered on a page other than Overview. */
+    private void assertNoHostActions(String page) {
+        assertFalse("Open opencode is not on " + page,
+                device.hasObject(By.desc(OPEN_OPENCODE_DESCRIPTION)));
+        assertFalse("Open Termux is not on " + page,
+                device.hasObject(By.desc(OPEN_TERMUX_DESCRIPTION)));
+        assertFalse("the Open opencode label is not on " + page,
+                device.hasObject(By.text(OPEN_OPENCODE)));
+        assertFalse("the Open Termux label is not on " + page,
+                device.hasObject(By.text(OPEN_TERMUX)));
+    }
+
+    /** Puts the bottom of the current page on screen before an absence check. */
+    private void scrollToEnd() throws Exception {
+        // A short page fits without scrolling and exposes no scrollable node;
+        // its bottom is already on screen.
+        if (!device.hasObject(By.scrollable(true))) {
+            return;
+        }
+        UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
+                .instance(0));
+        scroll.setMaxSearchSwipes(10);
+        scroll.scrollToEnd(10);
+        device.waitForIdle(300);
     }
 
     /**

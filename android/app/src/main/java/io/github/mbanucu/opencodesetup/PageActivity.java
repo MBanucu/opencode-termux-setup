@@ -149,8 +149,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
 
         Diagnostics.log(this, "page:" + getClass().getSimpleName());
 
-        // The terminal sits on top of the shared home page; a visible way back
-        // beats relying on the gesture alone.
+        // The terminal sits on top of Overview; a visible way back beats
+        // relying on the gesture alone.
         TextView back = new TextView(this);
         back.setText(getString(R.string.back) + "  ‹");
         back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);

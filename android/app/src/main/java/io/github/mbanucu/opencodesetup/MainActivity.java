@@ -3,38 +3,53 @@ package io.github.mbanucu.opencodesetup;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import io.github.mbanucu.termux.setup.SetupActivity;
 import io.github.mbanucu.termux.setup.SetupAgent;
-import io.github.mbanucu.termux.setup.SetupTheme;
+import io.github.mbanucu.termux.setup.SetupHostAction;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * The opencode setup screen: the shared framework screens plus the two
- * opencode-specific ways out of the home page.
+ * opencode-specific shortcuts.
  *
- * <p>The framework owns the preflight, consent, install, check, result and
- * uninstall screens. This subclass only supplies the {@link OpenCodeAgent}
- * recipe and adds "Open opencode" and "Open Termux" to the shared home. The
- * first keeps the native footer-key terminal as the place the TUI runs; the
- * second preserves the old shortcut into Termux itself.
+ * <p>The framework owns the preflight, consent, install, check, result,
+ * uninstall and navigation screens. This subclass supplies the
+ * {@link OpenCodeAgent} recipe and returns "Open opencode" and "Open Termux"
+ * through {@link #hostActions()}, which the framework renders on Overview and
+ * under "App actions" in the menu. The first keeps the native footer-key
+ * terminal as the place the TUI runs; the second preserves the old shortcut
+ * into Termux itself.
  */
 public final class MainActivity extends SetupActivity {
 
     private static final String TERMUX_FDROID = "https://f-droid.org/packages/com.termux/";
 
+    /** Stable ids for the two host actions; the framework compares them exactly. */
+    private static final String HOST_ACTION_OPEN_OPENCODE = "open_opencode";
+    private static final String HOST_ACTION_OPEN_TERMUX = "open_termux";
+
     @Override
     protected SetupAgent agent() {
         return new OpenCodeAgent();
+    }
+
+    @Override
+    protected List<SetupHostAction> hostActions() {
+        return Arrays.asList(
+                SetupHostAction.of(HOST_ACTION_OPEN_OPENCODE,
+                        getString(R.string.check_opencode_action),
+                        getString(R.string.check_opencode_action_description),
+                        this::openOpencode),
+                SetupHostAction.of(HOST_ACTION_OPEN_TERMUX,
+                        getString(R.string.action_open),
+                        getString(R.string.action_open_description),
+                        this::openTermux));
     }
 
     @Override
@@ -50,82 +65,11 @@ public final class MainActivity extends SetupActivity {
     }
 
     /**
-     * Adds the app's own home actions after the shared "Check setup" button.
-     *
-     * <p>Framework 0.2.1 has no host-action hook and no app-specific button
-     * slot, so the only supported place to add them is the rendered view. The
-     * override runs for every shared screen; the install and check buttons
-     * together identify home, and the id guards a repeat render from adding the
-     * pair twice. A future framework version with a host-action API can delete
-     * this override.
-     */
-    @Override
-    public void setContentView(View view) {
-        super.setContentView(view);
-        addHomeActions(view);
-    }
-
-    private void addHomeActions(View view) {
-        if (view == null
-                || view.findViewById(R.id.home_open_opencode) != null
-                || view.findViewById(io.github.mbanucu.R.id.setup_install) == null
-                || view.findViewById(io.github.mbanucu.R.id.setup_check) == null) {
-            return;
-        }
-        View check = view.findViewById(io.github.mbanucu.R.id.setup_check);
-        ViewGroup parent = check.getParent() instanceof LinearLayout
-                ? (LinearLayout) check.getParent() : null;
-        if (parent == null) {
-            return;
-        }
-        int index = parent.indexOfChild(check);
-        if (index < 0) {
-            return;
-        }
-        parent.addView(homeAction(R.id.home_open_opencode,
-                        getString(R.string.check_opencode_action), v -> openOpencode()),
-                index + 1, homeActionParams());
-        parent.addView(homeAction(R.id.home_open_termux,
-                        getString(R.string.action_open), v -> openTermux()),
-                index + 2, homeActionParams());
-    }
-
-    private Button homeAction(int id, String label, View.OnClickListener action) {
-        SetupTheme theme = SetupTheme.from(this);
-        Button button = new Button(this);
-        button.setId(id);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        button.setTextColor(theme.text());
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(theme.surface());
-        shape.setCornerRadius(dp(12));
-        shape.setStroke(Math.max(1, dp(1)), theme.border());
-        button.setBackground(shape);
-        button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
-        button.setPadding(dp(16), dp(10), dp(16), dp(10));
-        button.setOnClickListener(action);
-        return button;
-    }
-
-    private LinearLayout.LayoutParams homeActionParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(8);
-        return params;
-    }
-
-    /**
-     * The same path the check page removed by this migration used: the native
-     * terminal at the TUI font, with the keyboard wired to the PTY.
+     * The native terminal at the TUI font, with the keyboard wired to the PTY.
      */
     private void openOpencode() {
         TerminalActivity.start(this, Commands.OPENCODE, "opencode",
-                "Start the opencode coding agent",
+                getString(R.string.check_opencode_action_description),
                 getString(R.string.check_opencode_title), 8, true);
     }
 
@@ -154,9 +98,5 @@ public final class MainActivity extends SetupActivity {
         } catch (ActivityNotFoundException noBrowser) {
             Toast.makeText(this, TERMUX_FDROID, Toast.LENGTH_LONG).show();
         }
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

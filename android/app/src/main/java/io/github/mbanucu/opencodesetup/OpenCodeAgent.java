@@ -72,9 +72,9 @@ public final class OpenCodeAgent implements SetupAgent {
 
     /**
      * Open is not a framework capability here: it belongs to this app's native
-     * footer-key terminal, which the shared home opens directly. Declaring
-     * {@code OPEN_AGENT} would add a second, footer-less open action. The ADB
-     * endpoint is kept, so its capability is declared.
+     * footer-key terminal, which the "Open opencode" host action starts
+     * directly. Declaring {@code OPEN_AGENT} would add a second, footer-less
+     * open action. The ADB endpoint is kept, so its capability is declared.
      */
     private static final Set<Capability> CAPABILITIES = Collections.unmodifiableSet(
             EnumSet.of(Capability.PURGE, Capability.DIAGNOSTICS, Capability.ADB_COMMAND));
@@ -111,7 +111,7 @@ public final class OpenCodeAgent implements SetupAgent {
     /**
      * The command this app's own terminal runs. The capability is absent, so
      * the framework never offers a second open action; the value stays for the
-     * native home action and for callers that inspect the recipe.
+     * native host action and for callers that inspect the recipe.
      */
     @Override
     public String openCommand() {

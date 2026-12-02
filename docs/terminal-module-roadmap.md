@@ -351,9 +351,9 @@ previous height.
 
 `MainActivity` is now the shared setup framework's `SetupActivity`, so the
 install, check, result and uninstall screens live in that one activity. The
-app's "Open opencode" home action starts `TerminalActivity` for the TUI. That
+app's "Open opencode" host action starts `TerminalActivity` for the TUI. That
 terminal page is not exported; the instrumentation path starts it directly, the
-same way the home action does.
+same way the host action does.
 
 ## Phase 1 — terminal behavior
 

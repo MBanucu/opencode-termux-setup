@@ -42,8 +42,8 @@ import java.util.regex.Pattern;
  * mechanical floor under it - the screen must be substantial and must not
  * contain raw escape sequences - plus a screenshot for a person to look at.
  *
- * <p>The terminal is opened the way a user opens it: the shared home's "Open
- * opencode" action, awaited as an accessibility node. That path is not only
+ * <p>The terminal is opened the way a user opens it: the Overview host action
+ * "Open opencode", awaited as an accessibility node. That path is not only
  * navigation - it is what makes the page fit for a TUI, since "Open opencode"
  * passes the smaller font and the keyboard wiring, while handing the terminal an
  * intent of our own drew the agent at a check's font, in about 44 columns, on a
@@ -138,7 +138,8 @@ public final class OpencodeTuiTest {
         long started = events.length();
         boolean tuiOpen = false;
         try {
-            tap(device, "Open opencode", "the action that starts the TUI");
+            tapHostAction(device, SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION,
+                    "the host action that starts the TUI");
             awaitPage(events, started, "TerminalActivity");
             tuiOpen = true;
             boolean nativePage = FileWatcher.await(events,
@@ -190,11 +191,11 @@ public final class OpencodeTuiTest {
         return count;
     }
 
-    /** Taps a button, failing with the label it could not find rather than NPE. */
-    private static void tap(UiDevice device, String label, String what) {
-        UiObject2 target = device.wait(Until.findObject(By.text(label)), SHORT);
+    /** Taps a host action by its content description, failing with the label it could not find. */
+    private static void tapHostAction(UiDevice device, String description, String what) {
+        UiObject2 target = device.wait(Until.findObject(By.desc(description)), SHORT);
         if (target == null) {
-            fail("no " + what + " on screen: \"" + label + "\" was never published");
+            fail("no " + what + " on screen: \"" + description + "\" was never published");
         }
         target.click();
     }
@@ -305,15 +306,15 @@ public final class OpencodeTuiTest {
     }
 
     /**
-     * Gets the shared home page in front.
+     * Gets Overview in front.
      *
      * <p>The setup screens share one activity now, so a {@code CLEAR_TOP}
      * intent would be delivered to the same instance and leave whatever screen
-     * it is showing. Clearing the task starts a fresh flow at home, which is
-     * the page that carries "Open opencode".
+     * it is showing. Clearing the task starts a fresh flow at Overview, which
+     * is the page that carries the "Open opencode" host action.
      */
     private static void bringTheMainPageToFront(UiDevice device, File events) throws Exception {
-        if (!device.hasObject(By.text(SetupFlowTestBase.HOME_MARKER))) {
+        if (!device.hasObject(By.text(SetupFlowTestBase.OVERVIEW))) {
             long mark = events.length();
             InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
                     new Intent(Intent.ACTION_MAIN)
@@ -322,15 +323,22 @@ public final class OpencodeTuiTest {
                                     | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             awaitPage(events, mark, "MainActivity");
         }
-        // The action sits below the framework's own buttons on a ScrollView.
-        UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
-                .instance(0));
-        scroll.setMaxSearchSwipes(10);
-        if (!scroll.scrollIntoView(new UiSelector().text("Open opencode"))) {
-            fail("the shared home never scrolled to its \"Open opencode\" action");
+        assertTrue("Overview is in front",
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.OVERVIEW)), SHORT));
+        // The host action sits below the framework's own controls on a long
+        // Overview; a short one fits with no scrollable node at all.
+        if (device.findObject(By.desc(SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION)) == null) {
+            UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
+                    .instance(0));
+            scroll.setMaxSearchSwipes(10);
+            if (!scroll.scrollIntoView(new UiSelector().description(
+                    SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION))) {
+                fail("Overview never scrolled to its \"Open opencode\" host action");
+            }
         }
-        assertNotNull("the shared home offers no way to the TUI",
-                device.wait(Until.findObject(By.text("Open opencode")), SHORT));
+        assertNotNull("Overview offers no way to the TUI",
+                device.wait(Until.findObject(By.desc(
+                        SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION)), SHORT));
     }
 
     /** Waits for the app to say a page has been laid out, read from its own log. */

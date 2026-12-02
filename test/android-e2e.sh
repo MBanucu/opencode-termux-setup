@@ -156,14 +156,14 @@ if [ -n "$only" ]; then
         "$only" "single.log" grant ""
 elif $ui_only; then
     add_phase "setup pages (no installer)" ui \
-        "$(e2e_class_list "${E2E_SETUP_UI_CLASSES[@]}")" "setup-ui.log" grant "OK (3 tests)"
+        "$(e2e_class_list "${E2E_SETUP_UI_CLASSES[@]}")" "setup-ui.log" grant "OK (5 tests)"
     add_phase "terminal behaviour (heights, PTY size, rendering, native input)" pty \
         "$(e2e_class_list "${E2E_PTY_CLASSES[@]}")" "terminal.log" none "OK (21 tests)"
     add_phase "denial path (permission revoked, separate run)" ui \
         "$(e2e_class_list "${E2E_DENIAL_CLASSES[@]}")" "denial.log" revoke "OK (1 test)"
 else
     add_phase "setup pages (no installer)" ui \
-        "$(e2e_class_list "${E2E_SETUP_UI_CLASSES[@]}")" "setup-ui.log" grant "OK (3 tests)"
+        "$(e2e_class_list "${E2E_SETUP_UI_CLASSES[@]}")" "setup-ui.log" grant "OK (5 tests)"
     add_phase "install flow (real opencode package)" install \
         "$(e2e_class_list "${E2E_INSTALL_CLASSES[@]}")" "install.log" grant "OK (3 tests)"
     add_phase "terminal behaviour (heights, PTY size, rendering, native input)" pty \

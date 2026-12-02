@@ -76,7 +76,7 @@ public final class OpenCodeAgentTest {
     @Test
     public void openBelongsToTheNativeTerminalNotTheFramework() {
         SetupAgent agent = new OpenCodeAgent();
-        assertFalse("the shared home must not grow a footer-less open action",
+        assertFalse("the framework must not grow a footer-less open action",
                 agent.capabilities().contains(Capability.OPEN_AGENT));
         assertTrue(agent.capabilities().contains(Capability.PURGE));
         assertTrue(agent.capabilities().contains(Capability.DIAGNOSTICS));

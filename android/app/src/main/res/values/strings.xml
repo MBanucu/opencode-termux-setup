@@ -2,10 +2,14 @@
 <resources>
     <string name="app_name">opencode-termux-setup</string>
 
-    <!-- The two opencode-specific actions MainActivity adds to the framework
-         home. The framework supplies install, check, uninstall and diagnostics. -->
+    <!-- The two opencode-specific host actions MainActivity exposes on
+         Overview and under "App actions" in the menu. The framework supplies
+         install, check, uninstall, diagnostics and the navigation pages. The
+         descriptions are the accessibility content descriptions. -->
     <string name="action_open">Open Termux</string>
+    <string name="action_open_description">Bring the Termux terminal app to the front</string>
     <string name="check_opencode_action">Open opencode</string>
+    <string name="check_opencode_action_description">Start the opencode coding agent</string>
     <string name="check_opencode_title">opencode</string>
 
     <string name="output_waiting">Running in Termux…</string>

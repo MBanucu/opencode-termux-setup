@@ -56,9 +56,10 @@ public final class SetupFlowInstallTest extends SetupFlowTestBase {
             installThroughThePage();
         }
         try (TestMilestones.Step ignored = TestMilestones.step("open the uninstall page")) {
+            openPage(SETUP);
             reveal("Uninstall");
             UiObject2 uninstall = device.wait(Until.findObject(By.text("Uninstall")), SHORT);
-            assertNotNull("the home page offers uninstall", uninstall);
+            assertNotNull("the Setup page offers uninstall", uninstall);
             uninstall.click();
             assertTrue("the uninstall page opens",
                     device.wait(Until.hasObject(By.text("Remove opencode")), SHORT));
