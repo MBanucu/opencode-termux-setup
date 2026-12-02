@@ -96,7 +96,7 @@ Builds:
 
   - versionName: 0.6.1
     versionCode: 11
-    commit: 5e18c69304eac11e2b63efcb8047be9a21afb95c
+    commit: 03252657d6c33ada9348b6e966e0152af1b11c8b
     subdir: android
     gradle:
       - yes
