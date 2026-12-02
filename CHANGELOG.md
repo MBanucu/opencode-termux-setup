@@ -4,15 +4,20 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-02
 
 ### Changed
 
+- The setup app now uses `termux-setup-framework` 0.2.1 for the home/preflight,
+  consent, check, result and uninstall pages; this app supplies the opencode
+  recipe and its native footer-key terminal (#98).
 - `termux-setup-framework` is pinned to 0.2.1, which fixes LF-only command
   output rendering as a staircase in the shared result terminal (#101).
 - The setup app downloads `install.sh` and `uninstall.sh` from the pinned
-  `android-v0.4.1` release tag and verifies their SHA-256 before running them;
+  `android-v0.5.0` release tag and verifies their SHA-256 before running them;
   a mismatch fails instead of falling back to `main` (#95).
+- GitHub Actions builds run on Temurin 21; the app's bytecode target stays
+  Java 17 (#99).
 - `tools/release-sign.sh` now refuses to sign unless the latest `android` and
   `e2e-arm64` workflow runs for the tag's commit are completed successful;
   a newer red or queued run is not hidden by an older green one, and
@@ -111,7 +116,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.2.0...v0.3.0
