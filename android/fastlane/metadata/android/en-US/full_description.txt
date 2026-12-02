@@ -23,6 +23,6 @@ What gets downloaded, and from where:
 - the opencode package (~70 MB download, ~209 MB installed), from the signed APT repository of bd-loser/opencode-bionic,
 - nothing else: no proot, no glibc runtime, no npm.
 
-The app requests no INTERNET permission, has no analytics, no accounts and no background work. It only talks to Termux, and only when you press a button.
+The app requests INTERNET only for the loopback socket that carries a running command's output back to the page; nothing leaves the device. It has no analytics, no accounts and no background work. It only talks to Termux, and only when you press a button.
 
 The installer, the documentation and the issue notes are at https://github.com/MBanucu/opencode-termux-setup (GPL-3.0-or-later). opencode itself is MIT and is not redistributed here.
