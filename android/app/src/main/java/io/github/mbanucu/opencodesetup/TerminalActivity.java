@@ -11,12 +11,13 @@ import android.os.Bundle;
 /**
  * The opencode native terminal: a command and its output, and nothing else.
  *
- * <p>The setup screens (home, consent, check, result and uninstall) are the
- * shared framework's. This page is the opencode-specific exception: "Open
- * opencode" on the shared home starts the TUI here, with the app's footer keys
- * (Ctrl, Alt, arrows, PgUp/PgDn, keyboard and paste) over the sized PTY. The
- * header keeps the way back and the name of the action, the footer keeps the
- * keys a terminal needs, and everything between belongs to the terminal.
+ * <p>The setup screens (Overview, Setup, consent, check, result and uninstall)
+ * are the shared framework's. This page is the opencode-specific exception:
+ * the "Open opencode" host action on Overview starts the TUI here, with the
+ * app's footer keys (Ctrl, Alt, arrows, PgUp/PgDn, keyboard and paste) over the
+ * sized PTY. The header keeps the way back and the name of the action, the
+ * footer keeps the keys a terminal needs, and everything between belongs to the
+ * terminal.
  */
 public final class TerminalActivity extends PageActivity {
 

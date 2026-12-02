@@ -34,24 +34,28 @@ import java.util.regex.Pattern;
 /**
  * Shared machinery for the setup-flow tests, split by dependency.
  *
- * <p>{@link SetupFlowUiTest} covers the shared home, consent and uninstall
- * screens and needs neither opencode nor the installer, so it runs on a hosted
- * x86_64 emulator. {@link SetupFlowInstallTest} removes and reinstalls the real
- * aarch64 package and therefore runs only on a real arm64 device. Keeping the
- * helpers here means both groups drive the app exactly the same way; the split
- * is about what the device must have, not about how the test works.
+ * <p>{@link SetupFlowUiTest} covers Overview, the menu, the setup, consent and
+ * uninstall screens and needs neither opencode nor the installer, so it runs on
+ * a hosted x86_64 emulator. {@link SetupFlowInstallTest} removes and reinstalls
+ * the real aarch64 package and therefore runs only on a real arm64 device.
+ * Keeping the helpers here means both groups drive the app exactly the same
+ * way; the split is about what the device must have, not about how the test
+ * works.
  *
  * <p>UI Automator subscribes to the accessibility event stream, so every wait
  * here resolves the moment the UI changes: {@code Until.hasObject} and
  * {@code Until.findObject} return as soon as a matching node is published, and
  * {@code Until.gone} fires when it is removed.
  *
- * <p>The setup screens are the framework's: the home page runs the preflight
- * and offers the actions, the consent shows the exact install command, the
- * result page carries the captured output and the parsed status, and the
- * uninstall page offers the two removal choices. The Termux side is real and
- * is not simulated. "Check setup" sends the recipe's read-only status command;
- * its result page is the authority on whether the package is installed.
+ * <p>The setup screens are the framework's: Overview runs the preflight and
+ * offers the primary action plus this app's host shortcuts, Setup holds the
+ * maintenance actions, the consent shows the exact install command, the result
+ * page carries the captured output and the parsed status, and the uninstall
+ * page offers the two removal choices. The hamburger menu reaches every page
+ * and repeats the host shortcuts under "App actions". The Termux side is real
+ * and is not simulated. "Check setup" sends the recipe's read-only status
+ * command; its result page is the authority on whether the package is
+ * installed.
  *
  * <p>Prerequisites on the device: Termux installed, {@code allow-external-apps=true}
  * in {@code ~/.termux/termux.properties}, and this package installed. The
@@ -77,16 +81,41 @@ public abstract class SetupFlowTestBase {
     /** A removal is an apt transaction, not a download. */
     static final long REMOVE_TIMEOUT = 300_000;
 
-    /** The shared home's install action; after a check it says "Reinstall". */
+    /** Overview's install action; after a check it says "Reinstall". */
     static final Pattern INSTALL_ACTION =
             Pattern.compile("^(Install|Reinstall) opencode$");
 
     /**
-     * The shared home marker. The framework renders section titles with
+     * The readiness card marker. The framework renders section titles with
      * {@code setAllCaps(true)}, so the accessibility node says "TERMUX
-     * READINESS"; match it without depending on that presentation detail.
+     * READINESS"; match it without depending on that presentation detail. The
+     * same card appears on Setup, so the page title is the page marker.
      */
-    static final Pattern HOME_MARKER = Pattern.compile("(?i)^termux readiness$");
+    static final Pattern READINESS_MARKER = Pattern.compile("(?i)^termux readiness$");
+
+    /** The page title the framework renders for each destination. */
+    static final String OVERVIEW = "Overview";
+    static final String SETUP = "Setup";
+    static final String HELP = "Help";
+    static final String ABOUT = "About";
+    static final String TOOLS = "Tools";
+
+    /** The two host actions this app supplies, by their visible labels. */
+    static final String OPEN_OPENCODE = "Open opencode";
+    static final String OPEN_TERMUX = "Open Termux";
+
+    /**
+     * The content descriptions from {@code SetupHostAction}. They are stable
+     * accessibility text, so a test can tell the host shortcut from the
+     * framework's primary action and from the same label in the menu.
+     */
+    static final String OPEN_OPENCODE_DESCRIPTION = "Start the opencode coding agent";
+    static final String OPEN_TERMUX_DESCRIPTION = "Bring the Termux terminal app to the front";
+
+    /** The top bar's hamburger button, from the framework's string. */
+    static final String MENU = "Open menu";
+    /** The menu heading above the host actions. */
+    static final String APP_ACTIONS = "App actions";
 
     /**
      * What the adb check still writes to {@code last-result.txt}. The visible
@@ -121,9 +150,9 @@ public abstract class SetupFlowTestBase {
     }
 
     /**
-     * Installs from the shared home through the consent page and checks that the
-     * version comes back from Termux afterwards. Used by the install test and by
-     * the uninstall test when it has to restore the state it removes.
+     * Installs from Overview through the consent page and checks that the
+     * version comes back from Termux afterwards. Used by the install test and
+     * by the uninstall test when it has to restore the state it removes.
      */
     void installThroughThePage() throws Exception {
         bringToFront();
@@ -167,18 +196,18 @@ public abstract class SetupFlowTestBase {
     // --- helpers -------------------------------------------------------------
 
     /**
-     * Gets back to the shared home page.
+     * Gets back to Overview.
      *
-     * <p>The setup screens now share one activity, so {@code CLEAR_TOP} no
-     * longer leaves them: it would deliver a new intent to the same instance and
-     * keep the consent or result view. Clearing the task starts a fresh flow at
-     * home, which is the state the next action needs.
+     * <p>The setup screens share one activity, so {@code CLEAR_TOP} no longer
+     * leaves them: it would deliver a new intent to the same instance and keep
+     * the current destination or flow page. Clearing the task starts a fresh
+     * flow at Overview, which is the state the next action needs. An app
+     * already on Overview is left alone, and an open menu is closed first so
+     * its own "Overview" row cannot be mistaken for the page.
      */
     void bringToFront() throws Exception {
-        // The readiness section is the home marker: it is the first card, so
-        // it is on screen even when the page has been scrolled to its actions,
-        // and no other shared screen carries it.
-        if (!device.hasObject(By.text(HOME_MARKER))) {
+        dismissMenuIfOpen();
+        if (!onPage(OVERVIEW)) {
             long mark = eventsMark();
             InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(
                     new Intent(Intent.ACTION_MAIN)
@@ -187,12 +216,52 @@ public abstract class SetupFlowTestBase {
                                     | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             awaitPage(mark, "MainActivity", SHORT);
         }
-        assertTrue("the app is in the foreground, on the shared home: " + diagnosis(),
-                device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
+        assertTrue("the app is in the foreground, on Overview: " + diagnosis(),
+                device.wait(Until.hasObject(By.text(OVERVIEW)), SHORT));
+        assertTrue("Overview shows the readiness summary: " + diagnosis(),
+                device.hasObject(By.text(READINESS_MARKER)));
     }
 
-    /**
-     * Scrolls the current shared screen until {@code label} is in view.
+    /** True when a destination's page title is on screen. */
+    private boolean onPage(String page) {
+        return device.hasObject(By.text(page));
+    }
+
+    /** Closes the hamburger dialog without leaving the current page. */
+    private void dismissMenuIfOpen() throws Exception {
+        if (device.hasObject(By.text("Go to"))) {
+            device.pressBack();
+            device.waitForIdle(500);
+        }
+    }
+
+    /** Opens the hamburger menu from the current page. */
+    void openMenu() throws Exception {
+        dismissMenuIfOpen();
+        UiObject2 menu = device.wait(Until.findObject(By.desc(MENU)), SHORT);
+        assertNotNull("the top bar offers the menu: " + diagnosis(), menu);
+        menu.click();
+        assertTrue("the hamburger menu opens: " + diagnosis(),
+                device.wait(Until.hasObject(By.text("Go to")), SHORT));
+    }
+
+    /** Selects a destination from the hamburger menu. */
+    void openPage(String page) throws Exception {
+        if (onPage(page)) {
+            return;
+        }
+        openMenu();
+        UiObject2 row = device.wait(Until.findObject(By.text(page)), SHORT);
+        assertNotNull("the menu offers " + page + ": " + diagnosis(), row);
+        row.click();
+        assertTrue("the menu closes: " + diagnosis(),
+                device.wait(Until.gone(By.text("Go to")), SHORT));
+        assertTrue(page + " opens: " + diagnosis(),
+                device.wait(Until.hasObject(By.text(page)), SHORT));
+        device.waitForIdle(300);
+    }
+
+    /** Scrolls the current shared screen until {@code label} is in view.
      *
      * <p>The framework's screens are a {@code ScrollView}; UI Automator finds a
      * node that is below the fold but does not scroll to it before a click.
@@ -208,6 +277,12 @@ public abstract class SetupFlowTestBase {
     /** The same, for text that is part of a longer node. */
     void revealContains(String text) throws Exception {
         revealSelector(By.textContains(text), new UiSelector().textContains(text), text);
+    }
+
+    /** The same, for a host action's content description. */
+    void revealDesc(String description) throws Exception {
+        revealSelector(By.desc(description), new UiSelector().description(description),
+                description);
     }
 
     /** The same, for an action whose label changes with the parsed status. */
@@ -280,12 +355,14 @@ public abstract class SetupFlowTestBase {
      * Runs "Check setup" once and returns whether the parsed status says the
      * package is installed.
      *
-     * <p>Each call starts from a fresh home page. That is deliberate: the check
+     * <p>Each call starts from a fresh Overview, opens Setup and runs the check
+     * there. That is deliberate: check is a maintenance action, and the check
      * must have started after the install or removal finished, not while it was
-     * still running, and a restarted flow cannot show an older status card.
+     * still running, so a restarted flow cannot show an older status card.
      */
     boolean checkOnce() throws Exception {
         bringToFront();
+        openPage(SETUP);
         reveal("Check setup");
         UiObject2 check = device.wait(Until.findObject(By.text("Check setup")), SHORT);
         if (check == null) {

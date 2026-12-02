@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The setup app now uses `termux-setup-framework` 0.3.0: Overview, Setup,
+  Tools, Help and About are separate pages behind the hamburger menu, and
+  **Open opencode** / **Open Termux** are host actions on Overview and under
+  **App actions** instead of buttons injected into the removed single home
+  page (#130).
+
 ## [0.5.3] - 2026-12-02
 
 ### Fixed

@@ -179,22 +179,24 @@ public final class NativeTerminalTest {
     }
 
     @Test
-    public void theSharedHomeLaunchesTheNativeTerminalPage() throws Exception {
+    public void theOverviewHostActionLaunchesTheNativeTerminalPage() throws Exception {
         long mark = events.length();
         TestMilestones.mark("native-parent");
         context.startActivity(new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 
-        assertTrue("the shared home starts",
-                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), AWAIT));
-        reveal("Open opencode");
-        UiObject2 open = device.wait(Until.findObject(By.text("Open opencode")), AWAIT);
-        assertNotNull("the shared home offers the app's opencode action", open);
+        assertTrue("Overview starts",
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.OVERVIEW)), AWAIT));
+        revealHostAction(SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION);
+        UiObject2 open = device.wait(Until.findObject(
+                By.desc(SetupFlowTestBase.OPEN_OPENCODE_DESCRIPTION)), AWAIT);
+        assertNotNull("Overview offers the app's opencode shortcut", open);
         open.click();
 
         boolean nativePage = FileWatcher.await(events,
                 () -> readFromQuietly(mark).contains("terminal:native"), AWAIT);
-        assertTrue("the shared home launched its terminal on the native surface", nativePage);
+        assertTrue("the Overview host action launched its terminal on the native surface",
+                nativePage);
     }
 
     @Test
@@ -376,13 +378,18 @@ public final class NativeTerminalTest {
                 .putExtra("terminal_title", title));
     }
 
-    /** Scrolls the shared home until {@code label} is in view. */
-    private void reveal(String label) throws Exception {
+    /** Scrolls Overview until a host action's content description is in view. */
+    private void revealHostAction(String description) throws Exception {
+        // A short Overview fits without scrolling and has no scrollable node.
+        if (device.findObject(By.desc(description)) != null) {
+            return;
+        }
         UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
                 .instance(0));
         scroll.setMaxSearchSwipes(10);
-        if (!scroll.scrollIntoView(new UiSelector().text(label))) {
-            throw new AssertionError("the shared home never scrolled to \"" + label + "\"");
+        if (!scroll.scrollIntoView(new UiSelector().description(description))) {
+            throw new AssertionError("Overview never scrolled to the host action \""
+                    + description + "\"");
         }
     }
 

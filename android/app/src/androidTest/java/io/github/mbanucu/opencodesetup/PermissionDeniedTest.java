@@ -31,10 +31,10 @@ import java.util.regex.Pattern;
  * again afterwards.
  *
  * <p>The shared framework's preflight is what reports the missing permission
- * now: the home page marks {@code RUN_COMMAND permission} as missing, disables
- * the command actions, and offers its grant action. This test asks for the
- * permission, declines the system dialog, and then checks that the app stays on
- * a home page that explains the state instead of failing silently.
+ * now: Overview marks the state, and the Setup page disables its command
+ * actions and offers the grant action. This test asks for the permission,
+ * declines the system dialog, and then checks that the app stays on the Setup
+ * page that explains the state instead of failing silently.
  */
 @RunWith(AndroidJUnit4.class)
 public final class PermissionDeniedTest {
@@ -57,14 +57,20 @@ public final class PermissionDeniedTest {
                         .setClassName(PACKAGE, PACKAGE + ".MainActivity")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                                 | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        assertTrue("the app starts on the shared home",
-                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), 20_000));
+        assertTrue("the app starts on Overview",
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.OVERVIEW)), 20_000));
     }
 
     @Test
     public void thePreflightExplainsADeniedPermission() throws Exception {
-        // The preflight card is at the top of the home page. Read it top-down,
-        // then scroll on to the actions, which are below it.
+        // Overview summarises readiness; the individual checks and the grant
+        // control are on Setup.
+        assertTrue("Overview says Termux needs attention",
+                device.wait(Until.hasObject(By.text("Termux needs attention")), SHORT));
+        assertTrue("Overview points at Setup for the details",
+                device.hasObject(By.textContains("Open Setup for details")));
+
+        openSetup();
         reveal("RUN_COMMAND permission");
         assertTrue("the preflight marks the permission as missing",
                 device.hasObject(By.text("Missing")));
@@ -76,26 +82,26 @@ public final class PermissionDeniedTest {
 
         reveal("Check setup");
         UiObject2 check = device.wait(Until.findObject(By.text("Check setup")), SHORT);
-        assertNotNull("the shared home offers its check action", check);
+        assertNotNull("the Setup page offers its check action", check);
         assertFalse("a check is withheld while Termux commands cannot run",
                 check.isEnabled());
 
         reveal("Grant Termux permission");
         UiObject2 grant = device.wait(
                 Until.findObject(By.text("Grant Termux permission")), SHORT);
-        assertNotNull("the home page offers to request the permission", grant);
+        assertNotNull("the Setup page offers to request the permission", grant);
         grant.click();
         UiObject2 allow = device.wait(
                 Until.findObject(By.text(Pattern.compile("(?i)allow"))), 15_000);
         assertNotNull("Android asks for Termux's permission before anything is sent", allow);
 
         device.pressBack();
-        // The denial is explained on the shared home, not in a dialog. The
-        // page is rebuilt when the request returns, so let that settle before
-        // reading it top-down again.
+        // The denial is explained on Setup, not in a dialog. The page is rebuilt
+        // when the request returns, so let that settle before reading it
+        // top-down again.
         device.waitForIdle(1_000);
-        assertTrue("the app stays on the shared home",
-                device.wait(Until.hasObject(By.text(SetupFlowTestBase.HOME_MARKER)), SHORT));
+        assertTrue("the app stays on the Setup page",
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.SETUP)), SHORT));
         assertTrue("the permission is still reported as missing",
                 device.wait(Until.hasObject(By.text("Missing")), SHORT));
         reveal("RUN_COMMAND permission");
@@ -104,14 +110,36 @@ public final class PermissionDeniedTest {
         revealContains("Android Settings");
         assertTrue("the explanation still points at the app settings",
                 device.hasObject(By.textContains("Android Settings")));
+        reveal("Check setup");
+        UiObject2 stillDisabled = device.wait(
+                Until.findObject(By.text("Check setup")), SHORT);
+        assertNotNull("the Setup page still shows its check action", stillDisabled);
+        assertFalse("the check stays withheld after the denial", stillDisabled.isEnabled());
         reveal("Grant Termux permission");
-        assertTrue("the home page still offers to request the permission",
+        assertTrue("the Setup page still offers to request the permission",
                 device.hasObject(By.text("Grant Termux permission")));
         assertTrue("denying the permission did not open Termux",
                 !device.hasObject(By.pkg(TERMUX)));
     }
 
-    /** Scrolls the shared home until {@code label} is in view. */
+    /** Opens Setup from the hamburger menu, which works without the permission. */
+    private void openSetup() throws Exception {
+        UiObject2 menu = device.wait(
+                Until.findObject(By.desc(SetupFlowTestBase.MENU)), SHORT);
+        assertNotNull("the top bar offers the menu", menu);
+        menu.click();
+        UiObject2 row = device.wait(
+                Until.findObject(By.text(SetupFlowTestBase.SETUP)), SHORT);
+        assertNotNull("the menu offers Setup", row);
+        row.click();
+        assertTrue("the menu closes",
+                device.wait(Until.gone(By.text("Go to")), SHORT));
+        assertTrue("the Setup page opens",
+                device.wait(Until.hasObject(By.text(SetupFlowTestBase.SETUP)), SHORT));
+        device.waitForIdle(300);
+    }
+
+    /** Scrolls the current page until {@code label} is in view. */
     private void reveal(String label) throws Exception {
         revealSelector(new UiSelector().text(label), label);
     }
@@ -125,8 +153,14 @@ public final class PermissionDeniedTest {
         UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
                 .instance(0));
         scroll.setMaxSearchSwipes(10);
+        if (scroll.scrollIntoView(target)) {
+            return;
+        }
+        // scrollIntoView only searches forward; a target above the current
+        // position is found by returning to the top and searching down.
+        scroll.scrollToBeginning(10);
         if (!scroll.scrollIntoView(target)) {
-            throw new AssertionError("the home page never scrolled to \""
+            throw new AssertionError("the page never scrolled to \""
                     + description + "\"");
         }
     }
