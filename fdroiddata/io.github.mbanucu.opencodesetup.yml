@@ -45,7 +45,7 @@ Builds:
   # hash and a follow-up repoints this entry.
   - versionName: 0.5.1
     versionCode: 7
-    commit: 6daaab6ec36bf90499a8efed8b3ad3547111d353
+    commit: 273ba2abba685a06c651815b59a453cfaa1ac257
     subdir: android
     gradle:
       - yes
