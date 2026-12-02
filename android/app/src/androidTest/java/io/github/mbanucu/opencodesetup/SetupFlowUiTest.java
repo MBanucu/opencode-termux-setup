@@ -169,6 +169,7 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("going back to the safe choice removes --purge",
                 device.wait(Until.gone(By.textContains("--purge")), SHORT));
 
+        revealAtEnd("Cancel");
         click("Cancel");
         assertTrue("cancel returns to the shared home",
                 device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));

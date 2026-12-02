@@ -214,6 +214,30 @@ public abstract class SetupFlowTestBase {
         revealSelector(new UiSelector().textMatches(regex), regex);
     }
 
+    /**
+     * Scrolls the current shared screen all the way to its end.
+     *
+     * <p>{@code scrollIntoView} searches forward only until it considers the
+     * target visible. A control whose top is just below the fold - the
+     * uninstall page's Cancel on a tall phone, for one - can be treated as
+     * already reachable and the page never moves. Scrolling to the end
+     * explicitly puts the last row on screen, which is where those actions
+     * live.
+     */
+    void revealAtEnd(String label) throws Exception {
+        if (device.findObject(new UiSelector().text(label)) != null) {
+            return;
+        }
+        UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
+                .instance(0));
+        scroll.setMaxSearchSwipes(10);
+        scroll.scrollToEnd(10);
+        if (device.wait(Until.findObject(By.text(label)), SHORT) == null) {
+            fail("the shared screen never scrolled to the end for \"" + label + "\": "
+                    + diagnosis());
+        }
+    }
+
     private void revealSelector(UiSelector target, String description) throws Exception {
         // A short shared screen fits without scrolling and exposes no
         // scrollable node at all; its target is already on screen.

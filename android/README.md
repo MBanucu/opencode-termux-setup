@@ -12,7 +12,7 @@ the app's pinned release tag, never from `main`, and its SHA-256 is checked
 before it runs:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/MBanucu/opencode-termux-setup/android-v0.5.1/install.sh \
+curl -fsSL https://raw.githubusercontent.com/MBanucu/opencode-termux-setup/android-v0.5.2/install.sh \
   -o ~/opencode-install.sh &&
   { echo <install.sh SHA-256> ~/opencode-install.sh | sha256sum -c - ||
       { echo Installer checksum mismatch - refusing to run it.; exit 1; }; } &&
