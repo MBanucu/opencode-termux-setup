@@ -19,7 +19,7 @@ in the source.
 
 Everything else is already deterministic in this project:
 
-- **Four dependencies, pinned exactly.** `termux-setup-framework:0.3.0`,
+- **Four dependencies, pinned exactly.** `termux-setup-framework:0.3.1`,
   `termux-run-command:0.1.0`, `termux-result:0.1.0` and
   `android-accessible-terminal:0.3.2` come from Maven Central by their fixed
   coordinates, so no range or drift can choose a different byte. (The
