@@ -33,18 +33,19 @@ library version it builds against. The phone tools sit beside the bottom layer:
 
 | Repository | Owns | Default | F-Droid recipe | Release cadence |
 | --- | --- | --- | --- | --- |
-| [`opencode-termux-setup`](https://github.com/MBanucu/opencode-termux-setup) | opencode installer, APT/bootstrap docs, setup app | `main` | [recipe](../fdroiddata/io.github.mbanucu.opencodesetup.yml) (resubmit) | on demand: `v*` GitHub release + `android-v*` F-Droid tag; 0.5.2 latest |
-| [`freebuff-native-termux`](https://github.com/MBanucu/freebuff-native-termux) | Freebuff installer, glibc shim, `.deb`, signed APT/Pages repo, setup app | `main` | [recipe](https://github.com/MBanucu/freebuff-native-termux/blob/main/fdroiddata/io.github.mbanucu.freebuffnative.yml) (resubmit) | on demand: `v*` package/APT, `android-v*` app; 1.2.0 package, 0.2.0 app |
+| [`opencode-termux-setup`](https://github.com/MBanucu/opencode-termux-setup) | opencode installer, APT/bootstrap docs, setup app | `main` | [recipe](../fdroiddata/io.github.mbanucu.opencodesetup.yml) (submitted) | on demand: `v*` GitHub release + `android-v*` F-Droid tag; [0.5.3](https://github.com/MBanucu/opencode-termux-setup/releases/tag/v0.5.3) latest |
+| [`freebuff-native-termux`](https://github.com/MBanucu/freebuff-native-termux) | Freebuff installer, glibc shim, `.deb`, signed APT/Pages repo, setup app | `main` | [recipe](https://github.com/MBanucu/freebuff-native-termux/blob/main/fdroiddata/io.github.mbanucu.freebuffnative.yml) (submitted) | on demand: `v*` package/APT, `android-v*` app; 1.2.0 package, 0.2.0 app |
 | [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework) | Shared `SetupAgent`/`SetupStatus` contract, preflight, `SetupFlow`, screens and Termux transport; no agent names | `main` | none (AAR) | on demand: `X.Y.Z` tags to Maven Central; 0.2.1 latest, used by this app ([#68](https://github.com/MBanucu/opencode-termux-setup/issues/68)); two-app consumer matrix in framework CI |
 | [`android-accessible-terminal`](https://github.com/MBanucu/android-accessible-terminal) | Native accessible `TerminalView` AAR used by both setup apps | `main` | none (AAR) | on demand: bare `X.Y.Z` tags to Maven Central; 0.3.2 latest ([RELEASING.md](https://github.com/MBanucu/android-accessible-terminal/blob/main/RELEASING.md)) |
 | [`termux-adb-bridge`](https://github.com/MBanucu/termux-adb-bridge) | `termux-run-command` and `termux-result` libraries, plus the `phone-cmd` bridge | `main` | none (AAR/JAR + CLI) | on demand: `v*` tags to Maven Central; 0.1.0 current |
 | [`phone-tools`](https://github.com/MBanucu/phone-tools) and [`termux-actions-runner`](https://github.com/MBanucu/termux-actions-runner) | Phone tooling: `phone-state`/`wake`/`unlock`/`prepare`/`reboot`, and the self-hosted runner install | `main` | none (PyPI/Nix) | `phone-tools` on demand, `v*` to PyPI; 0.1.x current. Runner follows `main` |
 
-F-Droid: both app recipes are ready, but their merge requests are closed —
-opencode [!58147](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147)
-and freebuff [!58019](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58019).
-Resubmit after the next `android-v*` tag; the opencode RFP
-([#4830](https://gitlab.com/fdroid/rfp/-/work_items/4830)) is still open.
+F-Droid: both app recipes are submitted and under review —
+opencode [!60085](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60085)
+and freebuff [!60082](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60082).
+The opencode RFP
+([#4830](https://gitlab.com/fdroid/rfp/-/work_items/4830)) and the freebuff
+RFP ([#4922](https://gitlab.com/fdroid/rfp/-/issues/4922)) are open.
 The `fdroid commit guard` workflow checks that every `Builds.commit` stays
 reachable from `main` after a squash merge; when it fails,
 `tools/check-fdroid-commit.sh --fix --dry-run` prints a validated one-line fix.
@@ -146,8 +147,8 @@ in [`docs/termux-build.md`](termux-build.md#why-the-runner-runs-under-proot) and
    [`docs/reproducible-builds.md`](reproducible-builds.md).
 
 Freebuff has two release lines: `v*` publishes the signed APT repository and
-`android-v*` tags the setup app. Its F-Droid merge request (!58019) was closed;
-resubmit it after the next app tag. See
+`android-v*` tags the setup app. Its F-Droid merge request (!60082)
+is open for review. See
 [`docs/distribution.md`](https://github.com/MBanucu/freebuff-native-termux/blob/main/docs/distribution.md)
 and its
 [`fdroiddata/README.md`](https://github.com/MBanucu/freebuff-native-termux/blob/main/fdroiddata/README.md).
