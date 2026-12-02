@@ -146,9 +146,7 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
                 preview.getText().contains("--purge"));
         milestone("uninstall-page");
 
-        reveal("Remove everything");
-        purge = device.findObject(By.text("Remove everything"));
-        purge.click();
+        click("Remove everything");
         // The radio listener posts the choice to the flow, which rebuilds the
         // page and resets its scroll: wait for that before looking below.
         device.waitForIdle(1_000);
@@ -156,15 +154,14 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("deleting everything changes the command",
                 device.wait(Until.hasObject(By.textContains("--purge")), SHORT));
         // Re-read the nodes: the whole page is rebuilt when the choice changes.
-        reveal("Remove everything");
-        assertTrue("the destructive choice is selected",
-                device.findObject(By.text("Remove everything")).isChecked());
-        reveal("Keep my settings");
+        UiObject2 selected = waitFor("Remove everything");
+        assertTrue("the destructive choice is selected", selected.isChecked());
+        UiObject2 deselected = waitFor("Keep my settings");
         assertFalse("the safe choice is deselected, not left on as well",
-                device.findObject(By.text("Keep my settings")).isChecked());
+                deselected.isChecked());
         milestone("purge-option");
 
-        device.findObject(By.text("Keep my settings")).click();
+        click("Keep my settings");
         // The radio listener posts the choice; wait for the rebuilt page
         // before reading the command it applies to.
         device.waitForIdle(1_000);
@@ -172,10 +169,29 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("going back to the safe choice removes --purge",
                 device.wait(Until.gone(By.textContains("--purge")), SHORT));
 
-        reveal("Cancel");
-        device.findObject(By.text("Cancel")).click();
+        click("Cancel");
         assertTrue("cancel returns to the shared home",
                 device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("reading the page sends nothing", !device.hasObject(By.pkg(TERMUX)));
+    }
+
+    /**
+     * Reveals a node, waits for the page to publish it, and retries when a
+     * rebuild lands between the reveal and the lookup and resets the scroll.
+     * Fails with the label if three attempts do not find it.
+     */
+    private UiObject2 waitFor(String label) throws Exception {
+        UiObject2 node = null;
+        for (int attempt = 1; attempt <= 3 && node == null; attempt++) {
+            reveal(label);
+            node = device.wait(Until.findObject(By.text(label)), SHORT);
+        }
+        assertNotNull("the page never showed \"" + label + "\" after 3 reveals", node);
+        return node;
+    }
+
+    /** Reveals, waits for and clicks a control a rebuild may have moved. */
+    private void click(String label) throws Exception {
+        waitFor(label).click();
     }
 }
