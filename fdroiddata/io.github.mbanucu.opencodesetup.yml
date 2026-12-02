@@ -76,7 +76,7 @@ Builds:
 
   - versionName: 0.5.3
     versionCode: 9
-    commit: ad42ab9c4a9134a6c110707fd9304d7c6d0d74b6
+    commit: 5ce64ded4ef5b4bb8d14bfce82c9f562bd483bde
     subdir: android
     gradle:
       - yes
