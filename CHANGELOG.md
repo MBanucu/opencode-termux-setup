@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The app now uses `termux-setup-framework` 0.3.2 and
+  `android-accessible-terminal` 0.3.3, so diagnostics output renders in an AAT
+  pane inside a plain dialog, the result replays at the live terminal grid
+  width after layout, and dragging inside the result terminal scrolls its
+  history while the page stays put (#140,
+  [framework #34](https://github.com/MBanucu/termux-setup-framework/issues/34)).
 - The install result page now replays the PTY streamed during the run from
   `termux-setup-framework` 0.3.1, so carriage-return progress redraws in place
   instead of appearing as duplicate rows; **Copy** still uses the logical
