@@ -91,7 +91,9 @@ reports `opencode --version` back.
   transitive dependencies); all come from Maven Central at fixed coordinates
 - The default terminal is the native `android-accessible-terminal` view
   (GPL-3.0-or-later) and is the only terminal renderer
-- No INTERNET permission: Termux performs the download the app describes
+- INTERNET only for the loopback socket that carries a running command's output
+  back to the page; nothing leaves the device. Termux performs the download the
+  app describes
 - Reproducible release build: dependency metadata and BuildConfig are disabled,
   and CI builds `assembleRelease` twice and compares the APKs byte for byte
 - `fastlane/` metadata lives in `android/fastlane/`

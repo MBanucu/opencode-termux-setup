@@ -44,7 +44,7 @@ android {
         buildConfig = false
     }
 
-    // No AndroidX, no networking, no analytics: the whole app is the framework
+    // No AndroidX, no remote networking, no analytics: the whole app is the framework
     // Activity, the native terminal page and a BroadcastReceiver.
     lint {
         abortOnError = true
