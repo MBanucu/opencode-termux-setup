@@ -39,13 +39,13 @@ Repo: https://github.com/MBanucu/opencode-termux-setup.git
 
 Builds:
   # fdroiddata asks for only the version being submitted and for a full commit
-  # hash rather than a tag.  This is the 0.5.0 version-bump commit on the release
-  # branch; android-v0.5.0 is created on the squash commit that carries the same
+  # hash rather than a tag.  This is the 0.5.1 version-bump commit on the release
+  # branch; android-v0.5.1 is created on the squash commit that carries the same
   # tree; after the merge the commit guard reports the unreachable branch
   # hash and a follow-up repoints this entry.
-  - versionName: 0.5.0
-    versionCode: 6
-    commit: ac8d63171e8cd0352576bc0e81737dc6ba82fcbe
+  - versionName: 0.5.1
+    versionCode: 7
+    commit: 6daaab6ec36bf90499a8efed8b3ad3547111d353
     subdir: android
     gradle:
       - yes
@@ -111,5 +111,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.5.0
-CurrentVersionCode: 6
+CurrentVersion: 0.5.1
+CurrentVersionCode: 7
