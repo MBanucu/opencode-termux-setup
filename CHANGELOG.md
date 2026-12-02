@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-02
+
+### Fixed
+
+- The uninstall UI test waits for the rebuilt radio controls before reading or
+  clicking them, removing the deterministic race that failed the 0.5.0 tag's
+  full arm64 e2e run twice (#109). This is a test-only change; app behaviour is
+  unchanged.
+
+0.5.1 supersedes the tagged-but-unpublished 0.5.0: the 0.5.0 tags stay
+immutable, and its e2e failure is fixed here.
+
 ## [0.5.0] - 2026-12-02
 
 ### Changed
@@ -116,7 +128,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.3.0...v0.4.0
