@@ -1,0 +1,9 @@
+The app now has five pages behind the hamburger menu: Overview, Setup, Tools,
+Help and About.
+
+- Overview shows Termux readiness and the agent status, with one main action.
+- Open opencode and Open Termux are host actions on Overview and under App
+  actions.
+- Setup holds readiness and maintenance actions; Tools holds Diagnostics.
+- Help explains every check and action, and About shows the app and framework
+  versions, the recipe and the licence.

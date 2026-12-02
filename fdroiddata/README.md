@@ -7,12 +7,16 @@ copy of two files into a merge request.
 
 ## Submitted
 
-The metadata merge request and the packaging request were filed; the merge
-request was closed and needs a resubmission after the next `android-v*` tag.
+The metadata merge request and the packaging request were filed. The latest
+metadata request,
+[!60085](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60085), was
+closed by the maintainer under the three-month maintenance policy; it is not
+being resubmitted.
 
 | record | URL | state |
 | --- | --- | --- |
-| metadata merge request | <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147> | closed; resubmit after the next `android-v*` tag |
+| metadata merge request | <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60085> | closed by the maintainer; not resubmitted |
+| earlier metadata merge request | <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/58147> | closed; superseded by !60085 |
 | packaging request (RFP) | <https://gitlab.com/fdroid/rfp/-/work_items/4830> | open |
 
 Filed with `glab` on this device (authenticated as `MBanucu`). The fork
@@ -63,7 +67,10 @@ the two metadata files were pushed to a branch there through the commits API.
   `git tag -f` plus a force-push, which is acceptable only because nothing had
   been published from it yet.
 
-## Opening the next one by hand
+## If the maintainer asks for a resubmission
+
+Do not open another merge request unprompted; the maintainer closed !60085 under
+the three-month maintenance policy.
 
 1. Fork `https://gitlab.com/fdroid/fdroiddata`.
 2. Add `metadata/io.github.mbanucu.opencodesetup.yml` and
