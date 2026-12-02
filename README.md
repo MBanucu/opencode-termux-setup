@@ -249,7 +249,7 @@ The packaging work belongs to [bd-loser/opencode-bionic](https://github.com/bd-l
 The native accessible terminal view lives in its own repository,
 [MBanucu/android-accessible-terminal](https://github.com/MBanucu/android-accessible-terminal),
 under **GPL-3.0-or-later**, and is published to Maven Central as
-`io.github.mbanucu:android-accessible-terminal` (0.3.2 is the pinned release).
+`io.github.mbanucu:android-accessible-terminal` (0.3.3 is the pinned release).
 The shared framework and this app both use it: the setup result pages get its
 read-only pane, and the interactive opencode page gets its editable prompt,
 native keyboard/raw-input path and bracketed paste. `0.4.0` removed the
