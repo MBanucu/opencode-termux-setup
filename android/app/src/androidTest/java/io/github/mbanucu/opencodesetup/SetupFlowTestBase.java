@@ -9,6 +9,7 @@ import android.content.Intent;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.UiScrollable;
@@ -201,17 +202,18 @@ public abstract class SetupFlowTestBase {
      * current position works too.
      */
     void reveal(String label) throws Exception {
-        revealSelector(new UiSelector().text(label), label);
+        revealSelector(By.text(label), new UiSelector().text(label), label);
     }
 
     /** The same, for text that is part of a longer node. */
     void revealContains(String text) throws Exception {
-        revealSelector(new UiSelector().textContains(text), text);
+        revealSelector(By.textContains(text), new UiSelector().textContains(text), text);
     }
 
     /** The same, for an action whose label changes with the parsed status. */
     void revealMatches(String regex) throws Exception {
-        revealSelector(new UiSelector().textMatches(regex), regex);
+        revealSelector(By.text(Pattern.compile(regex)), new UiSelector().textMatches(regex),
+                regex);
     }
 
     /**
@@ -225,7 +227,10 @@ public abstract class SetupFlowTestBase {
      * live.
      */
     void revealAtEnd(String label) throws Exception {
-        if (device.findObject(new UiSelector().text(label)) != null) {
+        // The visible probe uses By/UiObject2, the same API as the wait below:
+        // the legacy UiObject lookup also matches clipped ScrollView children,
+        // which are below the fold and invisible to the waiter.
+        if (device.findObject(By.text(label)) != null) {
             return;
         }
         UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
@@ -238,10 +243,13 @@ public abstract class SetupFlowTestBase {
         }
     }
 
-    private void revealSelector(UiSelector target, String description) throws Exception {
+    private void revealSelector(BySelector probe, UiSelector target, String description)
+            throws Exception {
         // A short shared screen fits without scrolling and exposes no
-        // scrollable node at all; its target is already on screen.
-        if (device.findObject(target) != null) {
+        // scrollable node at all; its target is already on screen. The probe
+        // uses By/UiObject2 like the callers' waits: the legacy UiObject lookup
+        // also matches clipped ScrollView children that the waits cannot see.
+        if (device.findObject(probe) != null) {
             return;
         }
         UiScrollable scroll = new UiScrollable(new UiSelector().scrollable(true)
