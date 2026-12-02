@@ -147,7 +147,7 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         milestone("uninstall-page");
 
         reveal("Remove everything");
-        purge = device.findObject(By.text("Remove everything"));
+        purge = waitFor("deleting everything is offered", "Remove everything");
         purge.click();
         // The radio listener posts the choice to the flow, which rebuilds the
         // page and resets its scroll: wait for that before looking below.
@@ -157,14 +157,19 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
                 device.wait(Until.hasObject(By.textContains("--purge")), SHORT));
         // Re-read the nodes: the whole page is rebuilt when the choice changes.
         reveal("Remove everything");
-        assertTrue("the destructive choice is selected",
-                device.findObject(By.text("Remove everything")).isChecked());
+        UiObject2 selected = waitFor("the destructive choice is shown",
+                "Remove everything");
+        assertTrue("the destructive choice is selected", selected.isChecked());
         reveal("Keep my settings");
+        UiObject2 deselected = waitFor("the safe choice is still shown",
+                "Keep my settings");
         assertFalse("the safe choice is deselected, not left on as well",
-                device.findObject(By.text("Keep my settings")).isChecked());
+                deselected.isChecked());
         milestone("purge-option");
 
-        device.findObject(By.text("Keep my settings")).click();
+        UiObject2 keepAgain = waitFor("the safe choice is still shown",
+                "Keep my settings");
+        keepAgain.click();
         // The radio listener posts the choice; wait for the rebuilt page
         // before reading the command it applies to.
         device.waitForIdle(1_000);
@@ -173,9 +178,20 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
                 device.wait(Until.gone(By.textContains("--purge")), SHORT));
 
         reveal("Cancel");
-        device.findObject(By.text("Cancel")).click();
+        UiObject2 cancel = waitFor("the uninstall page offers a cancel action", "Cancel");
+        cancel.click();
         assertTrue("cancel returns to the shared home",
                 device.wait(Until.hasObject(By.text(HOME_MARKER)), SHORT));
         assertTrue("reading the page sends nothing", !device.hasObject(By.pkg(TERMUX)));
+    }
+
+    /**
+     * Waits for a node the rebuilt page may have moved, and asserts it was
+     * found before the caller reads or clicks it.
+     */
+    private UiObject2 waitFor(String description, String text) {
+        UiObject2 node = device.wait(Until.findObject(By.text(text)), SHORT);
+        assertNotNull(description, node);
+        return node;
     }
 }
