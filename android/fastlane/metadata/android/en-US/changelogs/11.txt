@@ -1,0 +1,5 @@
+The result page replays the same terminal stream as the run, so progress
+redraws in place instead of adding duplicate rows.
+
+Result and diagnostics output render in an accessible terminal that scrolls its
+own history, and Copy output still returns the clean result lines.
