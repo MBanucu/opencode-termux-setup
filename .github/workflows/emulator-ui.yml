@@ -124,9 +124,28 @@ jobs:
       # assembleDebugAndroidTest compiles the classes the selection names. A
       # class that no longer compiles, or a group that names a class the APK
       # does not contain, fails before any emulator time is spent.
+      #
+      # Maven Central answers 429 while a new artifact propagates, which is why
+      # this retries like android.yml instead of failing on the first fetch. The
+      # failure is printed in full rather than swallowed by a short tail.
       - name: Assemble
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/assemble.log"
+          for attempt in 1 2 3 4; do
+            if ./gradlew --no-daemon --stacktrace --warning-mode all \
+                assembleDebug assembleDebugAndroidTest 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            echo "::warning::assemble attempt $attempt failed"
+            grep -E 'error:|429|Could not (resolve|find)|FAILURE|What went wrong' "$log" |
+              head -15 || true
+            [ "$attempt" -lt 4 ] || break
+            sleep $((attempt * 25))
+          done
+          echo "::error::assemble failed after 4 attempts"
+          exit 1
 
       # GitHub's debug Termux build is debuggable, which is what lets the
       # workflow write ~/.termux/termux.properties before the first launch. The
