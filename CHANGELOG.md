@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The install result page now replays the PTY streamed during the run from
+  `termux-setup-framework` 0.3.1, so carriage-return progress redraws in place
+  instead of appearing as duplicate rows; **Copy** still uses the logical
+  result text without terminal control bytes (#140,
+  [framework #35](https://github.com/MBanucu/termux-setup-framework/issues/35)).
+
 ## [0.6.0] - 2026-12-02
 
 ### Changed
