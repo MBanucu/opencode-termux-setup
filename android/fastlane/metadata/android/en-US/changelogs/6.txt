@@ -1,0 +1,7 @@
+The setup pages now come from the shared termux-setup-framework.
+
+- Home, preflight, consent, check, result and uninstall use the framework's
+  shared screens; the opencode recipe and native terminal stay in this app.
+- Command output that uses LF-only line endings no longer renders as a
+  staircase in the result terminal.
+- CI builds the app on JDK 21; the bytecode target stays Java 17.
