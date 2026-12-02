@@ -41,10 +41,11 @@ Builds:
   # fdroiddata asks for only the version being submitted and for a full commit
   # hash rather than a tag.  This is the 0.5.0 version-bump commit on the release
   # branch; android-v0.5.0 is created on the squash commit that carries the same
-  # tree, and the post-merge commit guard repoints this entry.
+  # tree; after the merge the commit guard reports the unreachable branch
+  # hash and a follow-up repoints this entry.
   - versionName: 0.5.0
     versionCode: 6
-    commit: 8dcdb88a3b53521d4db9903c75ca26cd6b0b6cea
+    commit: ac8d63171e8cd0352576bc0e81737dc6ba82fcbe
     subdir: android
     gradle:
       - yes
