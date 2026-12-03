@@ -425,6 +425,9 @@ public abstract class SetupFlowTestBase {
      *
      * <p>The framework streams the command's output into its own terminal; the
      * result screen's verdict is the stable, accessibility-visible end marker.
+     * A check's merged Result card never prints "Finished successfully.", so its
+     * "Check again" action is the end marker instead. The failure verdict stays
+     * ahead of it, and install and uninstall keep their own verdict text.
      */
     void waitForResult(String what, long budget) throws Exception {
         long deadline = System.currentTimeMillis() + budget;
@@ -434,6 +437,9 @@ public abstract class SetupFlowTestBase {
             }
             if (device.hasObject(By.text("The command did not finish successfully."))) {
                 fail("the " + what + " command failed: " + diagnosis());
+            }
+            if ("check".equals(what) && device.hasObject(By.text("Check again"))) {
+                return;
             }
             Thread.sleep(250);
         }

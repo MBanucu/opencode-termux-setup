@@ -71,11 +71,11 @@ public final class PermissionDeniedTest {
                 device.hasObject(By.textContains("Open Setup for details")));
 
         openSetup();
-        reveal("RUN_COMMAND permission");
+        revealDescContains("RUN_COMMAND permission");
         assertTrue("the preflight marks the permission as missing",
-                device.hasObject(By.text("Missing")));
+                device.hasObject(By.descContains("RUN_COMMAND permission: Missing")));
         assertTrue("the explanation names the permission",
-                device.hasObject(By.textContains("RUN_COMMAND")));
+                device.hasObject(By.descContains("RUN_COMMAND permission")));
         revealContains("Android Settings");
         assertTrue("the explanation points at the app settings",
                 device.hasObject(By.textContains("Android Settings")));
@@ -102,11 +102,12 @@ public final class PermissionDeniedTest {
         device.waitForIdle(1_000);
         assertTrue("the app stays on the Setup page",
                 device.wait(Until.hasObject(By.text(SetupFlowTestBase.SETUP)), SHORT));
+        revealDescContains("RUN_COMMAND permission");
         assertTrue("the permission is still reported as missing",
-                device.wait(Until.hasObject(By.text("Missing")), SHORT));
-        reveal("RUN_COMMAND permission");
+                device.wait(Until.hasObject(
+                        By.descContains("RUN_COMMAND permission: Missing")), SHORT));
         assertTrue("the explanation still names the permission",
-                device.hasObject(By.textContains("RUN_COMMAND")));
+                device.hasObject(By.descContains("RUN_COMMAND permission")));
         revealContains("Android Settings");
         assertTrue("the explanation still points at the app settings",
                 device.hasObject(By.textContains("Android Settings")));
@@ -147,6 +148,11 @@ public final class PermissionDeniedTest {
     /** The same, for text that is part of a longer node. */
     private void revealContains(String text) throws Exception {
         revealSelector(new UiSelector().textContains(text), text);
+    }
+
+    /** The same, for a readiness row's accessibility description. */
+    private void revealDescContains(String text) throws Exception {
+        revealSelector(new UiSelector().descriptionContains(text), text);
     }
 
     private void revealSelector(UiSelector target, String description) throws Exception {

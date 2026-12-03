@@ -6,6 +6,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The setup app uses `termux-setup-framework` 0.3.4: a check's parsed status and
+  verdict share one **Result** card, so a status-only check no longer shows the
+  raw output pane or **Copy output** and offers **Check again** instead.
+  Overview's installed state offers **Reinstall opencode**, with **Check now** in
+  the status card ([framework
+  #64](https://github.com/MBanucu/termux-setup-framework/issues/64),
+  [#75](https://github.com/MBanucu/termux-setup-framework/issues/75)).
+- The UI test treats **Check again** as the end of a check, after the failure
+  verdict, so a status-only check is not mistaken for a hang. Install and
+  uninstall still wait for their own result text.
+
 ## [0.6.2] - 2026-12-03
 
 ### Fixed

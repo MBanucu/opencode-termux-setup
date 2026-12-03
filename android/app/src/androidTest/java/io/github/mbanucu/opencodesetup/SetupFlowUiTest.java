@@ -97,9 +97,13 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("the installed size is stated", sizeText.contains("210 MB"));
 
         revealContains("bd-loser/opencode-bionic");
-        UiObject2 source = device.findObject(By.textContains("bd-loser/opencode-bionic"));
+        UiObject2 source = device.wait(Until.findObject(
+                By.descContains("third-party aarch64 build")), SHORT);
         assertNotNull("the consent names the repository it will add", source);
-        String sourceText = source.getText();
+        String sourceText = source.getContentDescription();
+        assertNotNull("the source row explains the link it opens", sourceText);
+        assertTrue("the source names the repository",
+                sourceText.contains("bd-loser/opencode-bionic"));
         assertTrue("the source is named as third-party", sourceText.contains("third-party"));
         assertTrue("the glibc-only upstream is explained",
                 sourceText.contains("glibc-only"));
