@@ -22,9 +22,10 @@ android-accessible-terminal = "0.3.4"
 # The shared setup framework: the recipe contract, the preflight and flow, the
 # SetupActivity screens and the Termux transport.  It contains no
 # opencode-specific code; this app supplies the recipe and its native terminal.
-# 0.3.3 fits the result output to its content, puts Copy in the OUTPUT title as
-# an icon, and shows the hamburger on the result page.
-termux-setup-framework = "0.3.3"
+# 0.3.4 folds a check's status into the Result card and offers Check again; a
+# status-only check has no raw pane or Copy output, and grouped setup_info_* ids
+# replace the per-row ones (this app uses none of them).
+termux-setup-framework = "0.3.4"
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
 # wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
 # build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log

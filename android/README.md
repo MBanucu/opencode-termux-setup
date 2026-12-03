@@ -39,8 +39,9 @@ scrollback, so the page behaves as in the Termux window instead of depending on
 this app's own escape parsing.
 
 The app opens on **Overview**, which summarises Termux readiness and the agent
-status, offers the one primary action (**Install opencode**, or **Check setup**
-once opencode is installed), and carries the app's own shortcuts **Open opencode** and
+status, offers the primary action (**Install opencode**, or **Reinstall
+opencode** once opencode is installed, while the status card carries **Check
+now**), and carries the app's own shortcuts **Open opencode** and
 **Open Termux**. The hamburger menu switches between **Overview**, **Setup**,
 **Tools**, **Help** and **About**, and repeats those two shortcuts under **App
 actions**. **Setup** holds the full readiness card and the maintenance actions:
@@ -88,7 +89,7 @@ published under `opencode-setup-*.apk` keep their names.
 ## Constraints kept from the reference app
 
 - **Four pinned libraries, nothing else.** The app resolves
-  `io.github.mbanucu:termux-setup-framework:0.3.3` (AAR),
+  `io.github.mbanucu:termux-setup-framework:0.3.4` (AAR),
   `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
   `io.github.mbanucu:termux-result:0.1.0` (JAR) and
   `io.github.mbanucu:android-accessible-terminal:0.3.4` (AAR) from Maven
