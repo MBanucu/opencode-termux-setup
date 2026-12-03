@@ -103,6 +103,15 @@ Builds:
     output: app/build/outputs/apk/release/*.apk
     prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
 
+  - versionName: 0.6.2
+    versionCode: 12
+    commit: 35fdabb89f0d0e1bf0dd0d780790fdd83cad0358
+    subdir: android
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/*.apk
+    prebuild: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+
 MaintainerNotes: |-
   Version checks are manual (`UpdateCheckMode: None`) on purpose: this repository
   also tags the installer and releases APKs, so an automatic tag check would read
@@ -123,5 +132,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 0.6.1
-CurrentVersionCode: 11
+CurrentVersion: 0.6.2
+CurrentVersionCode: 12
