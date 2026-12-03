@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The `full e2e (arm64)` preflight now refuses zero or several adb transports
+  before building or testing, prints `adb devices -l`, and exports the selected
+  serial as `ANDROID_SERIAL` for the rest of the job. A stale wireless transport
+  beside the USB one used to fail later as "more than one device/emulator"
+  (#147).
+
 ## [0.6.1] - 2026-12-03
 
 ### Fixed

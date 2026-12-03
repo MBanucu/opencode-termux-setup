@@ -20,12 +20,16 @@
 # aarch64 package, so it cannot run on a hosted x86_64 emulator; see
 # .github/workflows/emulator-ui.yml and .github/workflows/e2e-arm64.yml.
 #
-# Needs: adb in PATH and the device authorised. A device adb already lists is
-# used directly (an emulator); otherwise adb-harness discovers the wireless
-# phone, which needs the e2e requirements installed once:
+# Needs: adb in PATH and exactly one authorised device. A device adb already
+# lists is used directly (an emulator); otherwise adb-harness discovers the
+# wireless phone, which needs the e2e requirements installed once:
 #
 #   python3 -m venv test/.venv
 #   test/.venv/bin/pip install -r test/requirements.txt
+#
+# A second transport is refused before anything is installed, and the selected
+# serial is exported as ANDROID_SERIAL, so every adb command addresses that
+# device instead of relying on the single-device default.
 #
 # Termux must be installed with allow-external-apps=true. `test-timings` is
 # optional too: from test/requirements.txt, it only adds the history in
@@ -50,6 +54,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/test/e2e-groups.sh"
 # shellcheck source=test/e2e-timeout.sh
 . "$root/test/e2e-timeout.sh"
+# shellcheck source=test/adb-preflight.sh
+. "$root/test/adb-preflight.sh"
 
 INSTRUMENT_TIMEOUT=${INSTRUMENT_TIMEOUT:-600}
 APK_INSTALL_TIMEOUT=${APK_INSTALL_TIMEOUT:-180}
@@ -76,7 +82,8 @@ test_apk=""
 positionals=()
 
 usage() {
-    sed -n '3,45p' "$0" | sed 's/^# \{0,1\}//'
+    # The usage block is the file header, up to the script's own set line.
+    sed -n '3,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -228,12 +235,10 @@ if ! command -v adb >/dev/null 2>&1; then
     exit 3
 fi
 
-# True when adb already has an authorised device. A hosted emulator is in this
-# state before the script starts; the wireless phone usually is not, so it still
-# goes through discovery below.
-adb_has_device() {
-    adb devices | awk 'NR > 1 && $2 == "device" { found = 1 } END { exit !found }'
-}
+# True when adb already has an authorised device (adb_has_device in
+# test/adb-preflight.sh). A hosted emulator is in this state before the script
+# starts; the wireless phone usually is not, so it still goes through discovery
+# below.
 
 # Keep what each phase printed when CI or a debugging run asks for it. The
 # directory is created before the connect so a failure there still leaves the
@@ -256,9 +261,7 @@ fi
 e2e_phase "android-e2e: start, mode $mode (instrument timeout ${INSTRUMENT_TIMEOUT}s)"
 
 echo "== connect =="
-if adb_has_device; then
-    echo "  using the device adb already lists: $(adb get-serialno 2>/dev/null || echo unknown)"
-else
+if ! adb_has_device; then
     if ! adb_connect=$(harness_bin adb-connect); then
         echo "adb-connect is missing. Install the e2e requirements once:" >&2
         echo "  python3 -m venv test/.venv" >&2
@@ -294,6 +297,12 @@ else
         exit "$status"
     fi
 fi
+
+# Zero or several transports is a prerequisite failure, not a test failure: a
+# second stale transport used to pass discovery and fail later as "more than one
+# device/emulator". The helper also exports ANDROID_SERIAL for the rest of the
+# run.
+adb_require_single_device || exit 3
 
 adb wait-for-device
 

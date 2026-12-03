@@ -90,6 +90,12 @@ jobs:
       - name: e2e group split
         run: bash test/e2e-groups-test.sh
 
+      # The full e2e preflight refuses zero or several adb transports instead
+      # of letting a later command fail on the ambiguity. The parser and both
+      # refusal paths are checked with a stub adb, so this needs no device.
+      - name: adb preflight
+        run: bash test/adb-preflight-test.sh
+
       # `build debug apk` is the compiler for a PR. This fails if an `if:` or a
       # path filter turns it back into a post-merge-only job.
       - name: PR build gate

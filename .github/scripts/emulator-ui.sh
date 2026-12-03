@@ -11,6 +11,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=../../test/e2e-timeout.sh
 . "$root/test/e2e-timeout.sh"
+# shellcheck source=../../test/adb-preflight.sh
+. "$root/test/adb-preflight.sh"
 
 # The `if: always()` upload reads this directory even when the instrumentation
 # never starts, so create it and write the start marker before the first long
@@ -35,12 +37,15 @@ PKG_INSTALL_TIMEOUT=${PKG_INSTALL_TIMEOUT:-900}
 APK_INSTALL_TIMEOUT=${APK_INSTALL_TIMEOUT:-300}
 
 # The action only runs this script once the emulator has booted, but say which
-# device was chosen and refuse to test anything else.
-serial=$(adb get-serialno | tr -d '\r')
+# device was chosen and refuse to test anything else. Exactly one transport is
+# required: a second one would make a bare adb call ambiguous later, and the
+# helper pins ANDROID_SERIAL for every command in this script.
+adb_require_single_device || exit 1
+serial=$ANDROID_SERIAL
 case "$serial" in
   emulator-*) ;;
   *)
-    echo "::error::no emulator device: adb get-serialno returned '$serial'"
+    echo "::error::no emulator device: adb selected '$serial'"
     exit 1
     ;;
 esac

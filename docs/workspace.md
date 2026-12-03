@@ -102,7 +102,10 @@ per repository:
 
 - `Termux smoke build` (`self-hosted, termux`) runs `tools/termux-build.sh`.
 - `full e2e (arm64)` (`self-hosted, android-arm64`) wakes and unlocks the phone,
-  builds both APKs and runs the real `install` group.
+  builds both APKs and runs the real `install` group. Its preflight requires
+  exactly one authorised adb transport, fails on a second one, and exports the
+  selected serial as `ANDROID_SERIAL`; disconnect a stale wireless transport
+  before rerunning.
 
 An offline runner leaves the job queued, never green; there is no
 `continue-on-error`, x86_64 fallback or conditional skip. Setup and recovery are
