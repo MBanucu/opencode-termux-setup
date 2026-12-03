@@ -6,15 +6,74 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-03
+
+### Changed
+
+- The setup screens follow the system dark mode with a fixed day and night
+  palette, including the status-bar icon appearance, and accent and destructive
+  fills are lifted until their labels meet the WCAG AA contrast floor (framework
+  [#55](https://github.com/MBanucu/termux-setup-framework/issues/55),
+  [#70](https://github.com/MBanucu/termux-setup-framework/issues/70)). The
+  uninstall choice rings use the resolved palette, so the unchecked option stays
+  visible at night (framework
+  [#81](https://github.com/MBanucu/termux-setup-framework/issues/81)), and the
+  help, destructive-confirm and stop/stay dialogs use a matching platform theme
+  instead of a white sheet over a night page (framework
+  [#82](https://github.com/MBanucu/termux-setup-framework/issues/82)).
+- Consent and uninstall keep the exact command in a fixed-height, scrollable
+  monospace card: the full string stays selectable and copyable, the first
+  SHA-256 is repeated on its own line, and sources open as links. Primary and
+  Cancel stay in a fixed action bar below the page scroll, so a long command no
+  longer pushes them away (framework
+  [#49](https://github.com/MBanucu/termux-setup-framework/issues/49)).
+- Overview can run the safe check directly, and its primary action follows the
+  installed/unknown state: an installed app offers **Reinstall opencode**, while
+  **Check now** sits in the status card (framework
+  [#50](https://github.com/MBanucu/termux-setup-framework/issues/50)).
+- Help rows expand in place with a chevron, and the list is compact enough to
+  reach the last row (framework
+  [#52](https://github.com/MBanucu/termux-setup-framework/issues/52)).
+  Contextual help is one concise info control per card or action group, with
+  **Learn more in Help** and a Back path to the page that opened it; the dialog
+  and Help row share one explanation (framework
+  [#54](https://github.com/MBanucu/termux-setup-framework/issues/54)).
+- The About page has one heading, a quieter support action and user-facing
+  labels, including `versionName · build versionCode` and **Agent** (framework
+  [#53](https://github.com/MBanucu/termux-setup-framework/issues/53)).
+- Page content stops at a 600dp column and is centred on tablets and in
+  landscape, with the readiness card, text measure and action buttons inside
+  it; phone portrait keeps its full-width layout. The run and result terminals
+  keep the same grid width inside that column (framework
+  [#56](https://github.com/MBanucu/termux-setup-framework/issues/56)).
+- The menu is an anchored drawer with a scrim, rounded corners, elevation, a
+  short open/close animation and a phone/tablet width decision. The current-page
+  mark, app actions and version footer are unchanged; Back and the scrim close
+  it (framework
+  [#57](https://github.com/MBanucu/termux-setup-framework/issues/57)).
+
 ### Fixed
 
 - The setup app uses `termux-setup-framework` 0.3.4: a check's parsed status and
   verdict share one **Result** card, so a status-only check no longer shows the
-  raw output pane or **Copy output** and offers **Check again** instead.
-  Overview's installed state offers **Reinstall opencode**, with **Check now** in
-  the status card ([framework
-  #64](https://github.com/MBanucu/termux-setup-framework/issues/64),
+  raw output pane or **Copy output** and offers **Check again** instead
+  (framework
+  [#64](https://github.com/MBanucu/termux-setup-framework/issues/64),
   [#75](https://github.com/MBanucu/termux-setup-framework/issues/75)).
+- Back on the running stage opens the stop/stay dialog, Back on consent or
+  uninstall cancels without sending, and Back on a result returns to the page
+  that started the command (framework
+  [#59](https://github.com/MBanucu/termux-setup-framework/issues/59)).
+- A check result returns to the Overview or Setup page that offered the check
+  and refreshes its status; install, open and uninstall results still return to
+  Setup, and the result menu remains the explicit way to choose another page
+  (framework
+  [#67](https://github.com/MBanucu/termux-setup-framework/issues/67)).
+- Page scroll positions survive a re-render (framework
+  [#61](https://github.com/MBanucu/termux-setup-framework/issues/61)).
+- A successful check no longer shows the internal `SETUP_*` output block; the
+  raw pane remains available when it adds information (framework
+  [#58](https://github.com/MBanucu/termux-setup-framework/issues/58)).
 - The UI test treats **Check again** as the end of a check, after the failure
   verdict, so a status-only check is not mistaken for a hang. Install and
   uninstall still wait for their own result text.
@@ -215,7 +274,8 @@ immutable, and its e2e failure is fixed here.
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.3...v0.6.0
