@@ -25,8 +25,9 @@ import java.util.regex.Pattern;
  * nor the installer.
  *
  * <p>These cases read Overview and the shared pages, open the install consent
- * and cancel it, read the uninstall choices without running anything, and use
- * the hamburger menu and the app's host shortcuts. They need Termux installed
+ * and cancel it, read the uninstall choices and dismiss their confirmation
+ * without running anything, and use the hamburger menu and the app's host
+ * shortcuts. They need Termux installed
  * (the preflight's package-visibility query and the "no Termux window was
  * opened" assertions) but never download or run opencode, so a hosted API 35
  * x86_64 emulator can run them. That is the subset
@@ -123,11 +124,13 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
     }
 
     /**
-     * The uninstall page offers both outcomes and shows the command for each.
+     * The uninstall page offers both outcomes, shows the command for each, and
+     * confirms the destructive one before sending it.
      *
      * <p>Nothing runs here: this is the page doing its job, including the fact
-     * that the safe choice is the one already selected. Uninstall is a
-     * maintenance action, so it is reached from Setup.
+     * that the safe choice is the one already selected and that cancelling the
+     * confirmation leaves the removal unsent. Uninstall is a maintenance
+     * action, so it is reached from Setup.
      */
     @Test
     public void cUninstallChoosesBetweenKeepingAndDeleting() throws Exception {
@@ -139,16 +142,18 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
         assertTrue("the uninstall page opens",
                 device.wait(Until.hasObject(By.text("Remove opencode")), SHORT));
 
-        reveal("Keep my settings");
-        UiObject2 keep = device.wait(Until.findObject(By.text("Keep my settings")), SHORT);
+        revealControl("android.widget.RadioButton", "Keep my settings");
+        UiObject2 keep = device.wait(Until.findObject(
+                By.clazz("android.widget.RadioButton").text("Keep my settings")), SHORT);
         assertNotNull("keeping settings is offered", keep);
         assertTrue("keeping settings is the default", keep.isChecked());
         revealContains("~/.config/opencode");
         UiObject2 keepDetail = device.findObject(By.textContains("~/.config/opencode"));
         assertNotNull("the page names the directories the default keeps", keepDetail);
 
-        reveal("Remove everything");
-        UiObject2 purge = device.wait(Until.findObject(By.text("Remove everything")), SHORT);
+        revealControl("android.widget.RadioButton", "Remove everything");
+        UiObject2 purge = device.wait(Until.findObject(
+                By.clazz("android.widget.RadioButton").text("Remove everything")), SHORT);
         assertNotNull("deleting everything is offered", purge);
         assertFalse("deleting everything is not the default", purge.isChecked());
         revealContains("They cannot be recovered.");
@@ -162,26 +167,71 @@ public final class SetupFlowUiTest extends SetupFlowTestBase {
                 preview.getText().contains("--purge"));
         milestone("uninstall-page");
 
-        click("Remove everything");
+        purge.click();
         // The radio listener posts the choice to the flow, which rebuilds the
         // page and resets its scroll: wait for that before looking below.
         device.waitForIdle(1_000);
-        reveal("Run removal");
+
+        // The rebuilt page shows the purge command and its warning, and the
+        // primary action takes the option's own label instead of "Run
+        // removal". That label is shared with the radio, so match the class.
+        revealContains("This removes user data.");
+        assertNotNull("the page warns that the destructive choice deletes data",
+                device.wait(Until.findObject(By.text("This removes user data.")), SHORT));
+        revealContains("--purge");
         assertTrue("deleting everything changes the command",
                 device.wait(Until.hasObject(By.textContains("--purge")), SHORT));
-        // Re-read the nodes: the whole page is rebuilt when the choice changes.
-        UiObject2 selected = waitFor("Remove everything");
+
+        // Re-read the radios: the whole page is rebuilt when the choice
+        // changes.
+        revealControl("android.widget.RadioButton", "Remove everything");
+        UiObject2 selected = device.wait(Until.findObject(
+                By.clazz("android.widget.RadioButton").text("Remove everything")), SHORT);
+        assertNotNull("the destructive choice is still on the page", selected);
         assertTrue("the destructive choice is selected", selected.isChecked());
-        UiObject2 deselected = waitFor("Keep my settings");
+        revealControl("android.widget.RadioButton", "Keep my settings");
+        UiObject2 deselected = device.wait(Until.findObject(
+                By.clazz("android.widget.RadioButton").text("Keep my settings")), SHORT);
+        assertNotNull("the safe choice is still on the page", deselected);
         assertFalse("the safe choice is deselected, not left on as well",
                 deselected.isChecked());
         milestone("purge-option");
+
+        revealControl("android.widget.Button", "Remove everything");
+        UiObject2 confirm = device.wait(Until.findObject(
+                By.clazz("android.widget.Button").text("Remove everything")), SHORT);
+        assertNotNull("the destructive choice becomes the primary action", confirm);
+        confirm.click();
+
+        assertTrue("the destructive action asks for confirmation",
+                device.wait(Until.hasObject(By.text("Remove everything?")), SHORT));
+        UiObject2 warning = device.wait(Until.findObject(By.textContains(
+                "This permanently deletes user data. It cannot be recovered.")), SHORT);
+        assertNotNull("the confirmation repeats the permanent deletion", warning);
+        assertTrue("the confirmation ends with the permanent deletion",
+                warning.getText().endsWith(
+                        "This permanently deletes user data. It cannot be recovered."));
+
+        UiObject2 dismiss = device.wait(Until.findObject(
+                By.res("android", "button2")), SHORT);
+        assertNotNull("the confirmation offers a negative action", dismiss);
+        dismiss.click();
+        assertTrue("the negative action closes the confirmation",
+                device.wait(Until.gone(By.text("Remove everything?")), SHORT));
+        reveal("Remove opencode");
+        assertTrue("cancelling the confirmation stays on the uninstall page",
+                device.hasObject(By.text("Remove opencode")));
+        assertTrue("cancelling the confirmation sends nothing",
+                !device.hasObject(By.pkg(TERMUX)));
 
         click("Keep my settings");
         // The radio listener posts the choice; wait for the rebuilt page
         // before reading the command it applies to.
         device.waitForIdle(1_000);
         reveal("Run removal");
+        assertNotNull("the safe choice restores the shared removal action",
+                device.wait(Until.findObject(
+                        By.clazz("android.widget.Button").text("Run removal")), SHORT));
         assertTrue("going back to the safe choice removes --purge",
                 device.wait(Until.gone(By.textContains("--purge")), SHORT));
 

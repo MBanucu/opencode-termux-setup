@@ -50,13 +50,16 @@ grant controls when Termux needs them). **Tools** holds **Diagnostics**, the
 framework versions, the recipe, the licence and the source link. Consent,
 running, result and uninstall stay full-screen.
 
-"Uninstall" opens the framework's removal page instead of a dialog, because
-removing the package and deleting the user's data are very different outcomes.
-The page preselects **Keep my settings** (`~/.config/opencode` and
-`~/.local/share/opencode` survive, so provider authentication and sessions need
-no re-setup on reinstall) and offers **Remove everything**, which sends
-`uninstall.sh --purge` and says which directories it deletes. The exact command
-for the selected choice is always on screen.
+"Uninstall" opens the framework's removal page instead of offering one
+uninstall action, because removing the package and deleting the user's data are
+very different outcomes. The page preselects **Keep my settings**
+(`~/.config/opencode` and `~/.local/share/opencode` survive, so provider
+authentication and sessions need no re-setup on reinstall) and offers **Remove
+everything**, which swaps the command to `uninstall.sh --purge` and says which
+directories it deletes. Because that choice is destructive, its primary button
+carries the option's label and opens a confirmation dialog that repeats the
+permanent deletion; only the dialog's positive button sends it. The exact
+command for the selected choice is always on screen.
 
 ## Build
 
@@ -125,7 +128,8 @@ The classes are split by dependency in `test/e2e-groups.sh`:
   names the third-party bionic build, both sizes and the exact install command,
   and cancel leaves it without a side effect; the uninstall page offers keeping
   settings or deleting them, has keeping preselected, swaps the command to
-  `--purge` when deleting is chosen, and sends nothing while being read.
+  `--purge` when deleting is chosen, confirms that choice in a dialog, and sends
+  nothing while being read or after the dialog is cancelled.
   `PermissionDeniedTest` runs on its own because revoking a dangerous
   permission kills the process the runner lives in: the framework preflight
   withholds its actions, Setup's grant action asks for

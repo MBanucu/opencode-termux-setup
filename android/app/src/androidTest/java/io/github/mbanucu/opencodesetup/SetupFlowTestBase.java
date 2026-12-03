@@ -292,6 +292,18 @@ public abstract class SetupFlowTestBase {
     }
 
     /**
+     * The same, for a control identified by widget class as well as label.
+     *
+     * <p>The uninstall page gives the destructive option and the primary
+     * action the same label once that option is selected; matching the class
+     * keeps the radio row and the button distinct.
+     */
+    void revealControl(String className, String label) throws Exception {
+        revealSelector(By.clazz(className).text(label),
+                new UiSelector().className(className).text(label), label);
+    }
+
+    /**
      * Scrolls the current shared screen all the way to its end.
      *
      * <p>{@code scrollIntoView} searches forward only until it considers the
