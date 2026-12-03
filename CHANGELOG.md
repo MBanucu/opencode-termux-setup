@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-03
+
 ### Fixed
 
 - The result page uses `termux-setup-framework` 0.3.3 and
@@ -15,6 +17,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   result page. Back returns to Setup, and a menu destination leaves the result
   ([framework #45](https://github.com/MBanucu/termux-setup-framework/issues/45),
   [AAT #82](https://github.com/MBanucu/android-accessible-terminal/issues/82)).
+- A destructive uninstall now asks for confirmation with the exact command, and
+  Diagnostics can be copied or shared as a support report (framework
+  [#48](https://github.com/MBanucu/termux-setup-framework/issues/48),
+  [#51](https://github.com/MBanucu/termux-setup-framework/issues/51)).
 - The `full e2e (arm64)` preflight now refuses zero or several adb transports
   before building or testing, prints `adb devices -l`, and exports the selected
   serial as `ANDROID_SERIAL` for the rest of the job. A stale wireless transport
@@ -196,7 +202,8 @@ immutable, and its e2e failure is fixed here.
 - CI builds a debug-signed APK for testing and proves the release build is
   reproducible by comparing two runs byte for byte.
 
-[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/MBanucu/opencode-termux-setup/compare/v0.5.2...v0.5.3
