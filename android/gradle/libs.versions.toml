@@ -44,8 +44,8 @@ java = "17"
 
 # The app version.  fdroiddata's `Builds`, `CurrentVersion` and
 # `CurrentVersionCode` must match these values.
-appVersionCode = "12"
-appVersionName = "0.6.2"
+appVersionCode = "13"
+appVersionName = "0.6.3"
 
 # Test-only libraries, pinned exactly; tests never ship in the APK.
 junit = "4.13.2"

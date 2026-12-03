@@ -12,7 +12,7 @@ package io.github.mbanucu.opencodesetup;
 final class Commands {
 
     /** The release tag whose install.sh and uninstall.sh this APK runs. */
-    static final String INSTALLER_TAG = "android-v0.6.2";
+    static final String INSTALLER_TAG = "android-v0.6.3";
 
     /** SHA-256 of install.sh at {@link #INSTALLER_TAG}. */
     static final String INSTALL_SHA256 =
