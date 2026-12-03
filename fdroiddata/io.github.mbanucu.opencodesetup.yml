@@ -105,7 +105,7 @@ Builds:
 
   - versionName: 0.6.2
     versionCode: 12
-    commit: 35fdabb89f0d0e1bf0dd0d780790fdd83cad0358
+    commit: 0406f5ae4b5ed519df7aeb31ab1ddb69021892c2
     subdir: android
     gradle:
       - yes
