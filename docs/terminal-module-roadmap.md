@@ -173,7 +173,7 @@ the renderer:
 - `NativeTerminalSurface` is the only renderer since `0.4.0`; the `XtermSurface`
   wrapper and its `WebView` were removed.
 - `NativeTerminalSurface` wraps
-  `io.github.mbanucu:android-accessible-terminal:0.3.3`, pinned exactly in the
+  `io.github.mbanucu:android-accessible-terminal:0.3.4`, pinned exactly in the
   version catalog. It has no transitive dependencies, `minSdkVersion 24`, and
   the same GPL-3.0-or-later licence as this app.
 - The native surface is the renderer for both kinds of page. A page with

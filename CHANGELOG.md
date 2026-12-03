@@ -8,6 +8,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The result page uses `termux-setup-framework` 0.3.3 and
+  `android-accessible-terminal` 0.3.4: the read-only output pane shrinks to its
+  content instead of leaving blank rows, **Copy output** is the icon in the
+  OUTPUT title row, **Done** is gone, and the hamburger is available on the
+  result page. Back returns to Setup, and a menu destination leaves the result
+  ([framework #45](https://github.com/MBanucu/termux-setup-framework/issues/45),
+  [AAT #82](https://github.com/MBanucu/android-accessible-terminal/issues/82)).
 - The `full e2e (arm64)` preflight now refuses zero or several adb transports
   before building or testing, prints `adb devices -l`, and exports the selected
   serial as `ANDROID_SERIAL` for the rest of the job. A stale wireless transport

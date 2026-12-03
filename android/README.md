@@ -85,10 +85,10 @@ published under `opencode-setup-*.apk` keep their names.
 ## Constraints kept from the reference app
 
 - **Four pinned libraries, nothing else.** The app resolves
-  `io.github.mbanucu:termux-setup-framework:0.3.2` (AAR),
+  `io.github.mbanucu:termux-setup-framework:0.3.3` (AAR),
   `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
   `io.github.mbanucu:termux-result:0.1.0` (JAR) and
-  `io.github.mbanucu:android-accessible-terminal:0.3.3` (AAR) from Maven
+  `io.github.mbanucu:android-accessible-terminal:0.3.4` (AAR) from Maven
   Central, pinned in `gradle/libs.versions.toml`. The framework supplies the
   preflight, flow, screens and transport; the other three are the Termux
   `RUN_COMMAND` intent, its result parser and the native terminal view. No
