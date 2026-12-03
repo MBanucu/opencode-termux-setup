@@ -92,7 +92,12 @@ jobs:
             }
           done
 
-      # A wrong-architecture runner is not a reason to report success.
+      # A wrong-architecture runner is not a reason to report success. A phone
+      # can also be listed twice - its USB serial and a stale 127.0.0.1:5555
+      # from an earlier wireless session - and a bare adb command then fails
+      # with "more than one device/emulator" in a later step. Select exactly
+      # one authorised transport here and export ANDROID_SERIAL for every later
+      # step; the adb-connect path stays for the no-device case.
       - name: Preflight (aarch64 Android device)
         run: |
           set -euo pipefail
@@ -102,10 +107,9 @@ jobs:
             echo "::error::android-arm64 runner reports '$arch', not aarch64"; exit 1;
           }
           command -v adb >/dev/null || { echo "::error::adb is missing"; exit 1; }
-          adb devices -l
-          if adb devices | awk 'NR > 1 && $2 == "device" { found = 1 } END { exit !found }'; then
-            echo "using the device adb already lists: $(adb get-serialno)"
-          else
+          # shellcheck source=test/adb-preflight.sh
+          . "$PWD/test/adb-preflight.sh"
+          if ! adb_has_device; then
             harness="$PWD/test/.venv/bin/adb-connect"
             [ -x "$harness" ] || harness=$(command -v adb-connect || true)
             [ -n "$harness" ] || {
@@ -113,6 +117,7 @@ jobs:
             }
             "$harness" --timeout 8
           fi
+          adb_require_single_device || exit 1
 
       # A UI suite cannot run behind a keyguard: the app is running, but
       # bringToFront()/actionsVisible() see it as not in the foreground and every
