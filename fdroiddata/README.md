@@ -94,7 +94,7 @@ reports `opencode --version` back.
   (the wrapper and the distribution SHA-256 live in
   `android/gradle/wrapper/gradle-wrapper.properties`)
 - Three runtime dependencies, pinned exactly: the two Termux RUN_COMMAND
-  artifacts and `android-accessible-terminal:0.3.3` (GPL-3.0-or-later, no
+  artifacts and `android-accessible-terminal:0.3.4` (GPL-3.0-or-later, no
   transitive dependencies); all come from Maven Central at fixed coordinates
 - The default terminal is the native `android-accessible-terminal` view
   (GPL-3.0-or-later) and is the only terminal renderer
