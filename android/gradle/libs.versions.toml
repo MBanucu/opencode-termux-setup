@@ -16,9 +16,11 @@ termux-run-command = "0.1.0"
 termux-result = "0.1.0"
 # The native accessible terminal, the only renderer since 0.4.0.  AAR, no
 # transitive dependencies, minSdk 24, GPL-3.0-or-later - the same licence as
-# this app, so the combined work stays GPL-3.0-or-later.  0.3.4 sizes a
-# read-only pane to its content, so a short result has no blank rows.
-android-accessible-terminal = "0.3.4"
+# this app, so the combined work stays GPL-3.0-or-later.  0.6.3 ships the
+# terminal font in the AAR, gives the pane its panel colour, and adds
+# TerminalWithExtraKeys, the terminal and the two-row grid as one page view;
+# 0.6.2 keeps the rows above the cursor in place when the keyboard closes.
+android-accessible-terminal = "0.6.3"
 # The shared setup framework: the recipe contract, the preflight and flow, the
 # SetupActivity screens and the Termux transport.  It contains no
 # opencode-specific code; this app supplies the recipe and its native terminal.

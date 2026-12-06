@@ -29,6 +29,10 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import io.github.mbanucu.terminal.TerminalExtraKeys;
+import io.github.mbanucu.terminal.TerminalView;
+import io.github.mbanucu.terminal.TerminalWithExtraKeys;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -83,6 +87,8 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
     private ScrollView page;
     /** The terminal renderer; null until the page builds its terminal. */
     private TerminalSurface terminal;
+    /** The terminal page's terminal and two-row grid as one view, when it uses it. */
+    private TerminalWithExtraKeys pane;
     private View terminalFrame;
     private ProgressBar busy;
     private Button copyButton;
@@ -464,24 +470,42 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             // Square and unlidded: every pixel the rounded frame and its inset
             // used to spend on shape is a cell the program on the other side of
             // the PTY gets to draw on.
-            FrameLayout frame = new FrameLayout(this);
-            terminal = nativeSurface();
+            // The interactive page is the library's terminal-plus-grid page: the
+            // terminal fills the space above the two-row grid and there is no
+            // local typing line, so no row is kept back for one. A page whose
+            // output is only read keeps the log pane and its copy row.
+            View container;
+            TerminalView terminalView;
+            if (fullScreen && inputEnabled) {
+                pane = new TerminalWithExtraKeys(terminalContext());
+                terminalView = pane.getTerminal();
+                configurePaneKeys();
+                container = pane;
+            } else {
+                terminalView = new TerminalView(terminalContext());
+                FrameLayout frame = new FrameLayout(this);
+                frame.addView(terminalView, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT));
+                container = frame;
+            }
+            final TerminalWithExtraKeys paneKeys = pane;
+            terminal = new NativeTerminalSurface(terminalContext(), inputEnabled,
+                    terminalHost(), terminalView);
             terminal.setInput(new TerminalSurface.Input() {
                 @Override
                 public void line(String line) {
                     // A logical line, delivered the way Termux's own Enter is.
-                    sendTyped((line + "\r").getBytes(StandardCharsets.UTF_8));
+                    sendTyped((modified(paneKeys, line) + "\r").getBytes(StandardCharsets.UTF_8));
                 }
 
                 @Override
                 public void raw(String text) {
-                    sendTyped(rawKey(text));
+                    sendTyped(rawKey(modified(paneKeys, text)));
                 }
             });
-            frame.addView(terminal.view(), new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            frame.setVisibility(View.GONE);
-            terminalFrame = frame;
+            container.setVisibility(View.GONE);
+            terminalFrame = container;
             Diagnostics.log(this, "terminal:native");
 
             // A test can pin the height through the intent, so the same terminal
@@ -525,9 +549,9 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             progressParams.bottomMargin = dp(4);
             column.addView(busy, progressParams);
 
-            column.addView(frame, params);
+            column.addView(container, params);
 
-            if (fullScreen) {
+            if (fullScreen && pane == null) {
                 // Footer: the two rows this device's Termux is configured with,
                 // key for key, because a phone keyboard has neither Escape, Tab,
                 // the arrows nor the page keys a TUI and a shell are driven with.
@@ -608,20 +632,46 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
         return terminal;
     }
 
+    /**
+     * The context the terminal and its font are built with.
+     *
+     * <p>AAT bases its type on scaledDensity * 9, so a configuration whose
+     * fontScale is fontPx / 9 gives the view the requested pixel size. AAT then
+     * applies its own 80-column fit on top, which is why a phone at the 80-column
+     * floor keeps the same grid at any size.
+     */
+    private Context terminalContext() {
+        int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
+        if (font <= 0) {
+            return this;
+        }
+        Configuration configuration = new Configuration(getResources().getConfiguration());
+        configuration.fontScale = font / 9f;
+        return createConfigurationContext(configuration);
+    }
+
     /** The native renderer, with the page as its grid/screen/input host. */
     private TerminalSurface nativeSurface() {
-        // AAT bases its type on scaledDensity * 9, so a configuration whose
-        // fontScale is fontPx / 9 gives the view the requested pixel size.
-        // AAT then applies its own 80-column fit on top, which is why a phone
-        // at the 80-column floor keeps the same grid at any size.
-        int font = getIntent() == null ? 0 : getIntent().getIntExtra("terminal_font", 0);
-        Context context = this;
-        if (font > 0) {
-            Configuration configuration = new Configuration(getResources().getConfiguration());
-            configuration.fontScale = font / 9f;
-            context = createConfigurationContext(configuration);
-        }
-        return new NativeTerminalSurface(context, inputEnabled, new NativeTerminalSurface.Host() {
+        return new NativeTerminalSurface(terminalContext(), inputEnabled, terminalHost());
+    }
+
+    /** Wire the pane's grid to the PTY and to the page's actions. */
+    private void configurePaneKeys() {
+        TerminalExtraKeys keys = pane.getKeys();
+        keys.setListener(text -> sendTyped(text.getBytes(StandardCharsets.UTF_8)));
+        keys.setPasteAction(getString(R.string.key_paste_desc), this::paste);
+        keys.setCopyAction(getString(R.string.copy_short), this::copyAll);
+        keys.setKeyboardAction(getString(R.string.key_keyboard), this::toggleKeyboard);
+    }
+
+    /** Applies the grid's armed Ctrl or Alt to typed text, when there is a grid. */
+    private String modified(TerminalWithExtraKeys keys, String text) {
+        return keys == null ? text : keys.getKeys().applyModifiers(text);
+    }
+
+    /** The page as the renderer's host. */
+    private NativeTerminalSurface.Host terminalHost() {
+        return new NativeTerminalSurface.Host() {
             @Override
             public void onGrid(int cols, int rows) {
                 nativeGrid(cols, rows);
@@ -642,7 +692,7 @@ abstract class PageActivity extends Activity implements RunCommandReceiver.Liste
             public boolean keyboardOpen() {
                 return PageActivity.this.keyboardOpen();
             }
-        });
+        };
     }
 
     /**
