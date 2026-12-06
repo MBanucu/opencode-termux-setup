@@ -4,8 +4,9 @@ A setup companion for [OpenCode](https://opencode.ai) in Termux, built on the
 shared [`termux-setup-framework`](https://github.com/MBanucu/termux-setup-framework)
 screens: the framework owns the Overview/Setup/Tools/Help/About navigation,
 preflight, consent, check, result and uninstall pages, and this app supplies the
-opencode recipe, its two host shortcuts and its native footer-key terminal. It
-bundles no opencode binary.
+opencode recipe, its two host shortcuts and its native terminal page: the
+library's terminal with the two-row extra-keys grid under it, and no local
+input line. It bundles no opencode binary.
 
 It installs nothing by itself. It explains the download, asks for consent, and
 hands exactly one command to Termux via `RUN_COMMAND`. The script comes from
@@ -92,7 +93,7 @@ published under `opencode-setup-*.apk` keep their names.
   `io.github.mbanucu:termux-setup-framework:0.3.4` (AAR),
   `io.github.mbanucu:termux-run-command:0.1.0` (AAR),
   `io.github.mbanucu:termux-result:0.1.0` (JAR) and
-  `io.github.mbanucu:android-accessible-terminal:0.3.4` (AAR) from Maven
+  `io.github.mbanucu:android-accessible-terminal:0.6.3` (AAR) from Maven
   Central, pinned in `gradle/libs.versions.toml`. The framework supplies the
   preflight, flow, screens and transport; the other three are the Termux
   `RUN_COMMAND` intent, its result parser and the native terminal view. No
@@ -251,7 +252,7 @@ app/src/main/java/io/github/mbanucu/opencodesetup/
   MainActivity.java       # SetupActivity subclass: recipe + two host actions
   OpenCodeAgent.java      # the recipe: commands, consent, uninstall choices
   PageActivity.java       # terminal page base: text, notice, native terminal
-  TerminalActivity.java    # the opencode TUI's footer-key terminal page
+  TerminalActivity.java    # the opencode TUI's terminal page, terminal and grid
   AdbCommandActivity.java # the setup commands for adb, answers through a file
   Commands.java           # the command strings, defined once
   TermuxCommands.java     # the wrapper text; sends TermuxCommand's intent

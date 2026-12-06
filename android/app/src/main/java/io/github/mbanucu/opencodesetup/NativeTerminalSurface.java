@@ -72,9 +72,25 @@ final class NativeTerminalSurface implements TerminalSurface {
     };
 
     NativeTerminalSurface(Context context, boolean interactive, Host host) {
+        this(context, interactive, host, new TerminalView(context));
+    }
+
+    /**
+     * The same, over a view the page already owns.
+     *
+     * <p>The interactive page gets its terminal from {@code TerminalWithExtraKeys},
+     * so the pane and this surface share one view: the pane places it, the
+     * surface feeds it, and the grid under it sends its keys.
+     */
+    NativeTerminalSurface(Context context, boolean interactive, Host host, TerminalView view) {
         this.host = host;
-        view = new TerminalView(context);
+        this.view = view;
         view.setId(R.id.output);
+        if (interactive) {
+            // The grid is the page's typing line, so the view keeps no row
+            // back for its own.
+            view.setDirectInput(true);
+        }
         // A log pane keeps row selection and scrolling but no prompt, IME or
         // keys. The interactive page keeps the prompt and both input paths.
         view.setReadOnly(!interactive);
