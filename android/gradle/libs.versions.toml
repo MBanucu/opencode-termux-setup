@@ -27,7 +27,7 @@ android-accessible-terminal = "0.6.3"
 # 0.3.4 folds a check's status into the Result card and offers Check again; a
 # status-only check has no raw pane or Copy output, and grouped setup_info_* ids
 # replace the per-row ones (this app uses none of them).
-termux-setup-framework = "0.3.4"
+termux-setup-framework = "0.3.7"
 # Keep this pair together: AGP 9.5.2 requires Gradle 9.6 or newer, and the
 # wrapper ships 9.9.2.  The pair is safe to build on F-Droid because
 # build-tools 36.0.0 (AGP 9.5's floor) has been in the SDK transparency log
