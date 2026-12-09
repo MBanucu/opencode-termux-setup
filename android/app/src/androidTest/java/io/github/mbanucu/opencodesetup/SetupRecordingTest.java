@@ -46,6 +46,7 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
         }
         assertTrue("the recording starts from not installed",
                 device.hasObject(tileState("setup_status", "Not installed")));
+        milestone("overview-not-installed");
         hold(HOLD);
 
         // The readiness page: Termux, the permission and allow-external-apps.
@@ -53,6 +54,7 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
         revealMatches(READINESS_MARKER.pattern());
         assertNotNull("the full readiness card",
                 device.findObject(By.text(READINESS_MARKER)));
+        milestone("setup-readiness");
         hold(HOLD);
 
         // Install: the download, its sources and the exact command.
@@ -63,6 +65,7 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
         assertTrue("the consent page opens",
                 device.wait(Until.hasObject(
                         By.textContains("Download: about 70 MB")), SHORT));
+        milestone("consent");
         hold(8_000);
 
         // Start: the app stays in front and streams Termux's output.
@@ -77,9 +80,11 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
         assertTrue("the run page streams the command",
                 device.wait(Until.hasObject(
                         By.textContains("Running in Termux")), SHORT));
+        milestone("install-started");
         hold(3_000);
 
         waitForResult("install", INSTALL_TIMEOUT);
+        milestone("installed");
         hold(5_000);
 
         // Verify: a fresh check reports the version Termux answered with.
@@ -91,6 +96,7 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
                 device.wait(Until.hasObject(By.text("Installed")), LONG));
         assertTrue("the result carries the version",
                 device.wait(Until.hasObject(By.textStartsWith("Version:")), SHORT));
+        milestone("verified");
         hold(6_000);
 
         // Back to where a user would start: the Overview now says installed.
@@ -102,6 +108,7 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
         assertTrue("the Overview reports the installed agent",
                 device.wait(Until.hasObject(tileState("setup_status", "Installed")),
                         LONG));
+        milestone("overview-installed");
         hold(HOLD);
     }
 
