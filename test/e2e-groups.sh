@@ -58,6 +58,10 @@ E2E_OPT_IN_PTY_CLASSES=(
 # Opt-in, and install-dependent: refused by --ui-only.
 E2E_OPT_IN_INSTALL_CLASSES=(
     io.github.mbanucu.opencodesetup.OpencodeTuiTest
+    # One recorded method, run by .github/workflows/setup-recording.yml. It is
+    # not in the full suite: it removes nothing itself and expects a clean
+    # state, which the recording job arranges before it starts.
+    io.github.mbanucu.opencodesetup.SetupRecordingTest
 )
 
 # Every classification array, for the consistency test.
