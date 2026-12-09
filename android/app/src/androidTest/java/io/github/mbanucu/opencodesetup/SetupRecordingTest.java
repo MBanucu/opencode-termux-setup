@@ -71,9 +71,12 @@ public final class SetupRecordingTest extends SetupFlowTestBase {
                 Until.findObject(By.text("Start setup")), SHORT);
         assertNotNull("the consent offers the start action", start);
         start.click();
-        assertTrue("the run page shows the live terminal",
-                device.wait(Until.hasObject(By.res(FRAMEWORK + "setup_terminal")),
-                        SHORT));
+        // The terminal is a custom view with virtual accessibility children, so
+        // its own id is not a node UI Automator can find; the run page's
+        // subtitle is. The output itself is what the recording shows.
+        assertTrue("the run page streams the command",
+                device.wait(Until.hasObject(
+                        By.textContains("Running in Termux")), SHORT));
         hold(3_000);
 
         waitForResult("install", INSTALL_TIMEOUT);
