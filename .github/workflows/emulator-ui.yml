@@ -245,3 +245,14 @@ jobs:
           name: emulator-ui-recording
           path: test/recordings
           if-no-files-found: warn
+
+      # The recorded flow on its own, directly downloadable without unpacking
+      # the run folder. This job is ui-only: opencode is aarch64-only, so the
+      # install flow and its MP4 come from e2e-arm64.yml.
+      - name: Upload the recorded UI flow (MP4)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-setup-ui-flow-mp4
+          path: test/recordings/**/screen.mp4
+          if-no-files-found: warn

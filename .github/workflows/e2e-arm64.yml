@@ -232,3 +232,14 @@ jobs:
           name: arm64-e2e-recording
           path: test/recordings
           if-no-files-found: warn
+
+      # The full install flow's recording as its own artifact. opencode-bionic
+      # is aarch64-only, so this is the run that proves the install step; the
+      # hosted x86_64 job uploads only the ui-only flow as opencode-setup-ui-flow-mp4.
+      - name: Upload the recorded install flow (MP4)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-setup-install-flow-mp4
+          path: test/recordings/**/screen.mp4
+          if-no-files-found: warn
