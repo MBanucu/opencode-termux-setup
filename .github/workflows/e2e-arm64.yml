@@ -1,10 +1,10 @@
 name: e2e-arm64
 
 # The full e2e gate, on the only hardware that can run it: a real aarch64
-# Android device with Termux. It runs on a `v*` tag push and on manual dispatch
-# of such a tag. The ref is the tag, so the tree that is tested is the tree that
-# may be released; the release must not be created until the run for that tag is
-# green.
+# Android device with Termux. A `v*` tag push requires the tag's tree to pass
+# before the release is created. A manual dispatch may select any branch or tag,
+# so the full install flow can be recorded on demand from any branch; a branch
+# run is diagnostic evidence and cannot vouch for a release tag.
 #
 # It deliberately does NOT run on pull requests or on every push to main. The
 # runner is the maintainer's daily phone: a run wakes and unlocks it and removes
@@ -52,23 +52,29 @@ jobs:
     runs-on: [self-hosted, android-arm64]
     timeout-minutes: 180
     steps:
-      # A manual dispatch can select any branch. A branch cannot vouch for a
-      # tag, so fail the run instead of testing main and reporting a green gate
-      # for a tag that was never run. The step is not conditional: a push only
-      # reaches this workflow for `v*` tags anyway.
-      - name: Require a v* tag
+      # A push must be a `v*` tag: that tag is what a release vouches for, and
+      # a branch cannot stand in for it. A manual dispatch may select any branch
+      # or tag, which is how the full install flow is recorded on demand; the
+      # run is then diagnostic evidence, not a release gate.
+      - name: Require a v* tag for push runs
         env:
+          EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          [ "$REF_TYPE" = tag ] || {
-            echo "::error::e2e-arm64 must run for a tag, not a $REF_TYPE ($REF)"; exit 1;
-          }
-          case "$REF" in
-            refs/tags/v*) ;;
-            *) echo "::error::e2e-arm64 requires a refs/tags/v* ref, got $REF"; exit 1 ;;
-          esac
+          if [ "$EVENT_NAME" = push ]; then
+            [ "$REF_TYPE" = tag ] || {
+              echo "::error::a push to e2e-arm64 must be a tag, not a $REF_TYPE ($REF)";
+              exit 1;
+            }
+            case "$REF" in
+              refs/tags/v*) ;;
+              *) echo "::error::e2e-arm64 requires a refs/tags/v* push, got $REF"; exit 1 ;;
+            esac
+          else
+            echo "manual run on $REF_TYPE $REF: recording the full install flow"
+          fi
 
       - uses: actions/checkout@v7
 
