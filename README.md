@@ -156,6 +156,8 @@ Both CI tiers record: the hosted `ui-only` emulator job and the self-hosted arm6
 `.github/workflows/setup-recording.yml` is a third, manual-only recording whose only output is `opencode-setup-mp4`: the setup flow in one continuous take. It runs on the arm64 phone, removes opencode first and runs only
 `SetupRecordingTest` through `test/android-e2e.sh --only`, so the MP4 starts on an uninstalled Overview, shows the consent and the live install, and ends on the verified status. The workflow file must be on the default branch before GitHub can dispatch it; `--ref` then chooses the branch or tag that is recorded. It is diagnostic evidence, not a release gate.
 
+The newest take is also uploaded to the rolling [`setup-recording` prerelease](https://github.com/MBanucu/opencode-termux-setup/releases/tag/setup-recording) as `opencode-setup.mp4`. That link plays in the browser, where an artifact has to be downloaded and unzipped first; each run replaces the asset, so the URL stays the same. The artifact keeps the per-run copy.
+
 F-Droid packaging lives in [`fdroiddata/`](fdroiddata/): the metadata recipe, the submission notes, and the reproducibility settings the release build uses.
 
 Then:
