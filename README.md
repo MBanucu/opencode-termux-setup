@@ -153,6 +153,8 @@ A milestone is one `ui_marker` control call from the instrumentation, made by `T
 
 Both CI tiers record: the hosted `ui-only` emulator job and the self-hosted arm64 full suite. The full arm64 suite still needs a real aarch64 phone, so a PR cannot link that run; the hosted job proves the same recording, milestone-map and `frames.py` path on an API 35 emulator.
 
+Each tier also uploads the recorded flow as a standalone MP4 artifact, next to the run folder: `opencode-setup-ui-flow-mp4` from the hosted x86_64 `ui-only` job, and `opencode-setup-install-flow-mp4` from the arm64 full suite. Both workflows are manually dispatchable on any branch; a manual `e2e-arm64` run records the real install flow on the self-hosted device, while a `v*` tag push remains the only release-gating ref. The split is not cosmetic: opencode-bionic is an aarch64 ELF and `install.sh` refuses any other `uname -m`, so a hosted x86_64 AVD can record the setup pages and the terminal but cannot show the opencode install itself; that step and its MP4 come from the arm64 run.
+
 F-Droid packaging lives in [`fdroiddata/`](fdroiddata/): the metadata recipe, the submission notes, and the reproducibility settings the release build uses.
 
 Then:
